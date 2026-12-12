@@ -1,0 +1,9 @@
+{
+  "seed": 42,
+  "source_sha256": {
+    "final": "14039069c0b3c797c7aa9bcd5f4c2aa4b5976e02c0b6773e1a584d942a03a318",
+    "dev": "2f675643c0cfffe0485dbae0c0c0dfc16b547443309a98544502bc1ae87c0779",
+    "train": "c600b8301c67ee3eac1b4b9af8a35f776589f045f245fd5b15c50c97fa244d6b"
+  },
+  "train_question_overlap": 9954
+}

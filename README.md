@@ -1,0 +1,96 @@
+# MambaLoop-ViT
+
+Does repeating pretrained vision blocks help a vision-language model answer questions about an image? This repository studies shared-weight recurrence in [Qwen3.5-2B](https://huggingface.co/Qwen/Qwen3.5-2B) on [GQA](https://cs.stanford.edu/people/dorarad/gqa/download.html).
+
+The implementation covers ordinary vision LoRA fine-tuning, ungated repetition, fixed and learned scalar gates, token-wise LSTM gates, and token-wise GRU gates. The [original Bi-Mamba proposal](docs/mamba_gated_looped_vision.pdf) uses a different backbone. Spatial Mamba gating remains a research proposal. All scores below come from the implemented controls.
+
+[Experiment data](results/) · [Training configurations](experiments/gru_gating/configs/) · [GRU implementation](experiments/gru_gating/gate.py) · [Earlier controls](docs/controls.md) · [LaTeX source](docs/mamba_gated_looped_vision.tex)
+
+## Results at 100K examples
+
+On 1,000 development questions, GRU K=3 answered three more questions correctly than matched K=1 SFT. The 95% paired image bootstrap interval for that difference spans **−1.51 to +2.18 percentage points**. These measurements leave the benefit of looping uncertain.
+
+| Vision update | K | Trainable parameters | Dev exact match | Answer NLL | Peak reserved GPU memory |
+|---|---:|---:|---:|---:|---:|
+| SFT | 1 | 3,145,728 | 69.3% | 0.4682 | 11.94 GiB |
+| Naive | 2 | 3,145,728 | 68.3% | 0.4872 | 13.11 GiB |
+| GRU | 2 | 3,507,329 | 69.5% | 0.4786 | 13.01 GiB |
+| GRU | 3 | 3,507,329 | 69.6% | 0.4835 | 14.33 GiB |
+
+All rows use the 100K checkpoint, seed 42, the same sample order, and the same PiSSA initialization for rank-8 LoRA on attention and MLP projections in all 24 vision blocks. The recurrent group covers blocks 12–19 inclusive. Naive K=2 peaked at 68.8% at 50K. Execution policies changed during training, so runtime and memory also reflect those choices.
+
+![Development exact match and answer NLL from 5K to 100K training examples](results/development.png)
+
+The development set contains 930 distinct images. Accuracy is the fraction of questions whose greedy answer matches the reference exactly after stripping generated whitespace. [Paired comparisons](results/paired.csv) resample images 2,000 times and measure uncertainty conditional on these checkpoints. There is only one training seed. The PiSSA/GRU series has no test-dev evaluation. Earlier attention-only runs use a different adapter scope, initialization and loop window. Their [results](results/README.md) are reported separately.
+
+## What the GRU learns
+
+The first pass is unchanged. Each additional pass reuses the same transformer and adapter objects. A GRU maintains a separate state per visual token across depth. Each image starts with zero state.
+
+```text
+H = F_shared(E_pre(image))
+S = 0
+repeat K - 1 times:
+    delta = F_shared(H) - H
+    S = GRUCell(LayerNorm(W_in [H, delta]), S)
+    G = sigmoid(W_out S + b)
+    H = H + G * delta
+visual_tokens = original_merger(E_post(H))
+```
+
+At K=2 the gate runs once. At K=3 it can use memory from the previous refinement. The implementation preserves Qwen's native position metadata and restores token order at the gate boundary.
+
+For the trained K=2 checkpoint the gate mean was **0.1166** across 481,152 tokens. Bypassing the extra pass at inference kept 968 of 1,000 answers unchanged and reduced accuracy from 69.5% to 69.1%. Replacing the learned gate with the constant `sigmoid(−2)` preserved 127 of 128 answers on a fixed subset. A separately trained constant-gate control under the same PiSSA setup would help isolate learned selectivity.
+
+[Intervention data](results/gate_k2/) · [Gate distributions](results/gate_k2/distribution.png) · [Analysis in Korean](reports/gru_gating/gate_collapse_100k/analysis_ko.txt)
+
+## Inspect the data without a GPU
+
+From the repository root, run the following with Python 3.11 or later. The check uses the standard library and the included CSV and JSON files.
+
+```bash
+python3 scripts/verify_results.py
+```
+
+[The data guide](results/README.md) covers the 11 training traces, 48 evaluations, split identifiers, 10 paired comparisons and token-level gate arrays. The [verification script](scripts/verify_results.py) recomputes accuracy from correctness indicators. The original images, question and answer text, raw prediction strings, model weights, optimizer states and private session files stay outside the repository.
+
+## Reproduce training
+
+The original hardware was a single 20 GiB A100 partition. The vision stack, merger, LoRA and gates use FP32 with TF32 disabled. The frozen decoder uses NF4 storage and BF16 computation. The optimizer updates vision adapters and any trainable gate through the frozen downstream computation. Each run uses an effective batch of eight, one epoch and answer-token cross-entropy.
+
+The setup below targets Linux, Python 3.12 and CUDA 12.4. It requires Git, curl, venv support and enough space for dependencies, image data, the model and checkpoints. [Pinned sources](upstream.lock.json) and [package versions](requirements.lock.txt) record the reference environment.
+
+```bash
+bash scripts/bootstrap.sh
+.venv/bin/python -m pip install -e '.[hybrid]'
+.venv/bin/python -m pytest -q
+.venv/bin/python scripts/fetch_checkpoint.py
+.venv/bin/python scripts/fetch_gqa.py --train-size 100000 --dev-size 1000 --test-size 2000 \
+  --seed 42 --output artifacts/datasets/gqa_100k --manifests artifacts/gqa_100k
+```
+
+The GQA downloader selects balanced questions, fetches the corresponding images and checks archive integrity. Use the [official dataset](https://cs.stanford.edu/people/dorarad/gqa/download.html) under its applicable terms. The older pilot uses the default 10K selection and separate directories.
+
+Start with a single update to check memory and gradients. Resuming the same checkpoint preserves the 100K learning-rate schedule.
+
+```bash
+export PYTHONPATH=src:.
+run=artifacts/gru_gating/runs/100k_seed42/k2
+cfg=experiments/gru_gating/configs/gru_k2_100k.json
+.venv/bin/python -m experiments.gru_gating.cli train \
+  --config "$cfg" --output "$run" --stop-after-updates 1
+.venv/bin/python -m experiments.gru_gating.cli train \
+  --config "$cfg" --output "$run" --resume "$run/checkpoints/latest.pt"
+.venv/bin/python -m experiments.gru_gating.cli evaluate \
+  --checkpoint "$run/checkpoints/latest.pt" --manifest artifacts/gqa_100k/dev.jsonl \
+  --role dev --output "$run/dev_manual.json"
+```
+
+Choose a fresh output directory for each condition. The same CLI supports [K=3](experiments/gru_gating/configs/gru_k3_100k.json). For K=1 and naive K=2, use `experiments.window_spectral.cli` with [the matched configs](experiments/window_spectral/configs_100k/). Keep the initial PiSSA factors alongside every adapter checkpoint so the runtime can reconstruct the residual base weights. The reference commands run serially. The original GRU runs also used [validated CUDA overlap and frozen-weight caching](reports/gru_gating/execution_optimization/comparison.json). Machine-specific deployment plans must be regenerated for new runs.
+
+## Implementation and analysis
+
+- [Vision wrapper](src/looped_vision/qwen35.py), [token layout](src/looped_vision/layout.py), [baseline gates](src/looped_vision/gates.py), [GRU experiment](experiments/gru_gating/README.txt)
+- [Training and resume](docs/TRAINING.txt), [evaluation](src/looped_vision/evaluation.py), [PiSSA initialization](experiments/window_spectral/README.txt)
+- [Loop diagnostics](reports/looping_gap/analysis_ko.txt), [LoRA diagnostics](reports/lora_diagnosis/analysis_ko.txt), [window selection](reports/window_diagnosis/analysis_ko.txt)
+- [Third-party notices](THIRD_PARTY_NOTICES.txt) and [Apache 2.0 text](LICENSES/Apache-2.0.txt) for the adapted Transformers components

@@ -1,0 +1,603 @@
+% Self-contained architecture and algorithm specification.
+% Build from this directory: pdflatex mamba_gated_looped_vision.tex
+% Run twice to resolve cross-references. No external .bib or image files needed.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=23mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,tabularx,array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue!55!black,
+  citecolor=blue!55!black,urlcolor=blue!55!black,
+  pdftitle={Spatially Contextualized Gating for Recurrent Visual Representation Refinement}}
+\urlstyle{same}
+\setlength{\emergencystretch}{2em}
+\setlist[itemize]{leftmargin=*,itemsep=3pt,topsep=4pt}
+\setlist[enumerate]{leftmargin=*,itemsep=3pt,topsep=4pt}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newtheorem{proposition}{Proposition}
+\DeclareMathOperator{\LN}{LN}
+\DeclareMathOperator{\Rev}{Rev}
+\DeclareMathOperator{\Concat}{Concat}
+\DeclareMathOperator{\Mamba}{Mamba2}
+\DeclareMathOperator{\Merge}{Merger}
+\DeclareMathOperator{\LLM}{LLM}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\shared}{F_{\theta}}
+\newcommand{\meta}{\mathcal{A}}
+\newcommand{\gate}{\mathcal{G}_{\phi}}
+
+\title{Spatially Contextualized Gating for\\
+Recurrent Visual Representation Refinement\\[0.5em]
+\large Architecture and Algorithm Specification: Tiny Mamba-Gated Looped Vision Encoder}
+\author{Research formulation --- version 0.1}
+\date{November 5, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We formulate a parameter-efficient modification of a pretrained vision--language
+model (VLM). A shared group of vision Transformer blocks is executed repeatedly,
+and a small bidirectional Mamba-2 network generates a scalar update gate for each
+visual token after every additional group execution. The first execution is
+unchanged. The gate consumes the current representation and the proposed residual
+update, scans tokens in spatial raster order, and controls interpolation between
+the current and candidate states. The formulation preserves the original encoder
+at one execution, retains native attention metadata and the original visual
+merger, and introduces no persistent memory across refinement iterations.
+This document specifies the proposed architecture and its correctness conditions;
+it reports no measured accuracy, memory usage, or performance improvement.
+\end{abstract}
+
+\section{Scope and notation}
+\label{sec:notation}
+
+The primary question is whether spatial contextualization \emph{inside the gate
+generator} improves depth-recurrent visual refinement relative to token-wise
+gating under controlled budgets. The initial setting is a single still image
+per sample, controlled resolution, and a frozen pretrained VLM. Question
+conditioning of the gate, adaptive halting, cross-iteration Mamba memory, and
+multi-image/video processing are outside the initial method.
+
+\begin{table}[htbp]
+\centering
+\caption{Notation. Token matrices use row vectors; the batch index is omitted.}
+\label{tab:notation}
+\begin{tabularx}{\linewidth}{@{}lY@{}}
+\toprule
+Symbol & Meaning \\
+\midrule
+$I,q,y$ & Image, text question, and target answer sequence. \\
+$L,D$ & Number of original vision blocks and their hidden dimension. \\
+$[a,b),\ r=b-a$ & Recurrent block interval, using zero-based, half-open indexing. \\
+$K\geq 1$ & Total executions of the shared group; there are $K-1$ gate calls. \\
+$N=h w$ & Number of pre-merger patch tokens; $h,w$ are the patch-grid dimensions. \\
+$H_t,\widetilde H_{t+1},\Delta_t$ & Current state, candidate state, and candidate update in $\R^{N\times D}$. \\
+$\meta$ & Fixed image attention/position metadata, with original block-specific selection. \\
+$P\in\{0,1\}^{N\times N}$ & Permutation from native encoder order to raster order. \\
+$g_t,G_t\in[0,1]^{N\times 1}$ & Token gates in raster and native order, respectively. \\
+$d_g$ & Gate-network width, initially $128$. \\
+$\theta,\psi,\phi$ & Pretrained vision, merger/language, and added gate parameters. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+For a batch with equal resolution, the conceptual shape is $[B,N,D]$ and all
+operations below are applied independently to each sample. Packed native vision
+representations require explicit per-image boundaries before any Mamba scan.
+
+\section{Pretrained encoder decomposition}
+\label{sec:decomposition}
+
+Let $B_0,\ldots,B_{L-1}$ denote the original vision Transformer block objects.
+The selected group is
+\begin{equation}
+\shared(H;\meta)=
+B_{b-1}\bigl(\cdots B_{a+1}(B_a(H;\meta_a);\meta_{a+1})
+\cdots;\meta_{b-1}\bigr).
+\label{eq:shared}
+\end{equation}
+Each $\meta_\ell$ retains the original position embeddings, attention boundaries,
+and local/global attention mode of block $\ell$. The layer index does not change
+when a block is revisited.
+
+We write the original pre-merger vision encoder as
+\begin{equation}
+E_\theta=E_{\mathrm{post}}\circ\shared\circ E_{\mathrm{pre}}.
+\label{eq:decompose}
+\end{equation}
+Here $E_{\mathrm{pre}}$ includes patch embedding, native input permutation, and
+blocks $0,\ldots,a-1$; $E_{\mathrm{post}}$ applies blocks $b,\ldots,L-1$.
+Metadata preparation is implicit in this composition. Neither term includes the
+visual merger. Let $\mathcal{M}_\psi(V;\meta)$ denote the original merger
+\emph{and its required output-order restoration}, without changing their order.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  node distance=4mm,
+  block/.style={draw,rounded corners,align=center,minimum height=12mm,
+    minimum width=17mm,font=\small},
+  flow/.style={-{Latex[length=2mm]},thick}]
+\node[block] (image) {Image\\$I$};
+\node[block,right=of image] (pre) {$E_{\mathrm{pre}}$\\$H_0$};
+\node[block,right=of pre] (first) {$F_\theta$\\first pass};
+\node[block,right=of first,fill=blue!7,minimum width=38mm] (refine)
+  {$F_\theta$ proposal $+$ Bi-Mamba gate\\$H\leftarrow H+G\odot\Delta$\\repeat $K-1$ times};
+\node[block,right=of refine] (post) {$E_{\mathrm{post}}$\\$H_K\mapsto V$};
+\node[block,right=of post] (merge) {Original merger\\$\mathcal{M}_\psi$};
+\node[block,right=of merge] (llm) {Frozen LLM\\$q\mapsto\hat y$};
+\draw[flow] (image)--(pre);
+\draw[flow] (pre)--(first);
+\draw[flow] (first)--node[above,font=\small]{$H_1$}(refine);
+\draw[flow] (refine)--(post);
+\draw[flow] (post)--(merge);
+\draw[flow] (merge)--(llm);
+\end{tikzpicture}}
+\caption{Overall architecture. The same $F_\theta$ objects are used in the first
+pass and all refinements. One gate network is shared across refinements. At
+$K=1$ the shaded stage is skipped. The question enters the LLM, not the gate.}
+\label{fig:architecture}
+\end{figure}
+
+\section{Gated depth recurrence}
+\label{sec:recurrence}
+
+\subsection{Unmodified first execution}
+\begin{align}
+H_0 &= E_{\mathrm{pre}}(I;\meta), \\
+H_1 &= \shared(H_0;\meta).
+\label{eq:first}
+\end{align}
+There is no gate call or additional normalization on this path.
+
+\subsection{Candidate and selective state update}
+For $t=1,\ldots,K-1$, compute
+\begin{align}
+\widetilde H_{t+1} &= \shared(H_t;\meta),
+\label{eq:candidate}\\
+\Delta_t &= \widetilde H_{t+1}-H_t, \\
+G_t &= \gate(H_t,\Delta_t;P), \\
+\Aboxed{H_{t+1} &= H_t+(G_t\mathbf{1}_D^\top)\odot\Delta_t.}
+\label{eq:update}
+\end{align}
+The outer product with $\mathbf{1}_D$ makes channel broadcasting explicit.
+Equivalently, for native token $i$,
+\begin{equation}
+h_{t+1,i}=(1-G_{t,i})h_{t,i}+G_{t,i}\widetilde h_{t+1,i}.
+\label{eq:interpolation}
+\end{equation}
+The gate controls the entire group proposal, rather than inserting a gate inside
+each attention block. Its scalar output preserves a single update direction per
+token while allowing token-dependent step sizes.
+
+\subsection{VLM output}
+\begin{align}
+V_K &= E_{\mathrm{post}}(H_K;\meta), \\
+U_K &= \mathcal{M}_\psi(V_K;\meta), \\
+p_\phi(y\mid I,q)&=p_{\LLM_\psi}(y\mid U_K,q).
+\label{eq:output}
+\end{align}
+At inference, answers are decoded with a fixed, shared generation protocol.
+For the initial still-image adapter, $V_K\in\R^{N\times D}$ and
+$U_K\in\R^{(N/m^2)\times D_{\mathrm{LM}}}$, where $m$ is the spatial merge
+size and $D_{\mathrm{LM}}=2048$ for the selected Qwen configuration.
+
+\section{Tiny bidirectional Mamba gate}
+\label{sec:gate}
+
+\subsection{Spatially ordered gate features}
+Only the gate branch changes token order:
+\begin{align}
+X_t &= P H_t,\qquad D_t = P\Delta_t, \\
+Z_t &= \LN\!\left(\Concat(X_t,D_t)W_{\mathrm{in}}\right)
+      \in\R^{N\times d_g}.
+\label{eq:gateinput}
+\end{align}
+where $W_{\mathrm{in}}\in\R^{2D\times d_g}$ is bias-free, concatenation is along
+the channel axis, and LayerNorm operates on that axis with trainable affine
+parameters. $D_t$ is a gate-input symbol and is distinct from the hidden dimension
+$D$.
+
+\subsection{Independent directional scans and fusion}
+Let $(\Rev Z)_i=Z_{N-1-i}$ reverse only the token dimension. Define
+\begin{align}
+M_t^{\rightarrow} &= \Mamba_{\phi_{\rightarrow}}(Z_t), \\
+M_t^{\leftarrow} &= \Rev\!\left(
+  \Mamba_{\phi_{\leftarrow}}(\Rev Z_t)\right), \\
+M_t &= \Concat(M_t^{\rightarrow},M_t^{\leftarrow})W_f
+      \in\R^{N\times d_g}.
+\label{eq:fusion}
+\end{align}
+where $W_f\in\R^{2d_g\times d_g}$ is bias-free and
+$\phi_{\rightarrow}\neq\phi_{\leftarrow}$ denotes independent parameter sets.
+The output reversal aligns backward features with their original patch positions.
+Each direction uses an official Mamba-2 module\cite{mamba_impl}.
+
+\subsection{Scalar gate and restoration}
+\begin{align}
+g_t &= \sigma\!\left(M_t w_{\mathrm{out}}+
+                   b_g\mathbf{1}_N\right), \\
+G_t &= P^\top g_t.
+\label{eq:restoregate}
+\end{align}
+Here $w_{\mathrm{out}}\in\R^{d_g\times1}$ and $b_g\in\R$.
+All Transformer executions remain in native encoder order. The same parameter
+set
+\begin{equation}
+\phi=\{W_{\mathrm{in}},\gamma_{\LN},\beta_{\LN},
+\phi_{\rightarrow},\phi_{\leftarrow},W_f,w_{\mathrm{out}},b_g\}
+\end{equation}
+is used at every refinement step.
+
+\subsection{State lifetime and initialization}
+The convolution and SSM states evolve \emph{within} each directional token scan.
+They start from zero for each image, direction, and gate call. No state/cache is
+carried across images or depth iterations; ordinary full-sequence calls use
+\texttt{inference\_params=None}. Thus the persistent refinement state is $H_t$.
+
+Set $b_g=-2$. Preserve Mamba-2's own specialized parameter initialization. Initialize
+the added projection matrices separately, with a small nonzero output projection
+(initial implementation choice: independent normal entries with standard
+deviation $10^{-3}$). Initialize the external LayerNorm scale/shift to $1/0$.
+When $M_t w_{\mathrm{out}}$ is small,
+\begin{equation}
+g_{t,i}\approx\sigma(-2)\approx0.1192.
+\end{equation}
+This is an initially damped update, not exact preservation at $K>1$. An exactly
+zero output projection would block first-step gradients to preceding gate
+features; the small nonzero choice avoids that structural blockage, without
+guaranteeing nonzero gradients for every input or loss.
+
+\begin{table}[htbp]
+\centering
+\caption{Initial gate configuration. These are design settings, not tuned optima.}
+\label{tab:gateconfig}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Setting & Value \\
+\midrule
+Gate width $d_g$ & $128$ \\
+Directional modules & One forward and one backward Mamba-2 \\
+State dimension / convolution width & $64$ / $4$ \\
+Expansion / head dimension & $2$ / $64$ \\
+SSM groups & $1$ \\
+Expanded width / number of heads & $256$ / $4$ \\
+Fusion & Concatenation followed by $2d_g\to d_g$ projection \\
+Output & $N\times1$ sigmoid gates \\
+Depth-wise parameter sharing & Shared gate and original Transformer group \\
+Cross-call Mamba state & None \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Qwen spatial ordering and backbone instantiation}
+\label{sec:spatial}
+
+\subsection{Permutation construction}
+For a still image, let the patch grid be $h\times w$, with both dimensions
+divisible by the spatial merge size $m$. Raster token $(i,j)$ has index
+$p=iw+j$. Before window permutation, its merge-group-contiguous index is
+\begin{align}
+u(i,j)&=\left\lfloor\frac{i}{m}\right\rfloor\frac{w}{m}
+                      +\left\lfloor\frac{j}{m}\right\rfloor, \\
+v(i,j)&=(i\bmod m)m+(j\bmod m), \\
+a(i,j)&=m^2u(i,j)+v(i,j).
+\label{eq:mergeindex}
+\end{align}
+Let $\pi$ be the original window-index permutation on merge groups, using the
+convention
+\begin{equation}
+H^{\mathrm{win}}_{m^2 k+v}=H^{\mathrm{merge}}_{m^2\pi(k)+v}.
+\end{equation}
+The native window index of raster patch $(i,j)$ is then
+\begin{equation}
+c(i,j)=m^2\pi^{-1}(u(i,j))+v(i,j),\qquad
+P_{p,c(i,j)}=1,
+\label{eq:permutation}
+\end{equation}
+with all other entries zero. Consequently,
+\begin{equation}
+(PH^{\mathrm{win}})_{iw+j}=H^{\mathrm{win}}_{c(i,j)},
+\qquad P^\top P=PP^\top=I_N.
+\end{equation}
+Implement $P$ as gather/scatter index vectors, never as a dense matrix.
+
+Undoing the window permutation alone restores merge-group order, not raster
+order. Both reorderings above are required for the stated scan. This mapping
+must be checked against the processor and encoder of the pinned implementation
+version\cite{qwen_processor,qwen_impl}; it is not an assumption about every
+Transformers release. Reversing the raster sequence provides bidirectional
+one-dimensional context, but does not make the gate rotation invariant or
+equivalent to a multi-axis 2D scan.
+
+For equal-resolution batching, scan tensors have shape $[B,N,d_g]$ with separate
+states on the batch axis. Never reshape packed images into one scan of shape
+$[1,\sum_b N_b,d_g]$. The initial adapter should reject unsupported multi-image,
+video, or variable-grid batches rather than silently infer boundaries.
+
+\subsection{Initial Qwen configuration}
+The target is \texttt{Qwen/Qwen2.5-VL-3B-Instruct}. Its official configuration
+specifies $L=32$, $D=1280$, patch size $14$, and spatial merge size
+$m=2$\cite{qwen_config}.
+
+\begin{table}[htbp]
+\centering
+\caption{Zero-based block placement. The middle placement is the initial method.}
+\label{tab:placement}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Placement & $E_{\mathrm{pre}}$ blocks & $F_\theta$ blocks & $E_{\mathrm{post}}$ blocks \\
+\midrule
+Early ablation & $[0,4)$ & $[4,8)$ & $[8,32)$ \\
+Middle (initial) & $[0,16)$ & $[16,20)$ & $[20,32)$ \\
+Late ablation & $[0,24)$ & $[24,28)$ & $[28,32)$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The configured full-attention indices are $\{7,15,23,31\}$. Hence the initial
+middle group contains only window-attention blocks, whereas the early and late
+groups each contain a full-attention block. Placement comparisons must record
+this difference; they do not isolate depth alone. Repeated blocks retain their
+original indices, window partition, rotary embeddings, and sequence boundaries.
+The patch embedding and merger each execute once. Spatial token reduction occurs
+in the original merger, after refinement.
+
+\section{Forward algorithm}
+\label{sec:algorithm}
+
+\begin{algorithm}[H]
+\caption{Mamba-gated looped vision encoding, one image}
+\label{alg:forward}
+\begin{algorithmic}[1]
+\Require Image $I$, question $q$, total executions $K\geq1$, shared original blocks,
+         gate parameters $\phi$
+\Ensure Visual tokens $U_K$ and answer distribution $p_\phi(y\mid I,q)$
+\State Prepare original patch inputs and metadata $\meta$
+\State $H\gets E_{\mathrm{pre}}(I;\meta)$
+\State $H\gets F_\theta(H;\meta)$ \Comment{First execution is unchanged}
+\If{$K>1$}
+  \State Construct native-to-raster permutation $P$ from the image grid and window index
+  \For{$t=1,\ldots,K-1$}
+    \State $C\gets F_\theta(H;\meta)$ \Comment{Same block objects and metadata}
+    \State $\Delta\gets C-H$
+    \State $Z\gets\LN(\Concat(PH,P\Delta)W_{\mathrm{in}})$
+    \State $M_f\gets\Mamba_{\phi_{\rightarrow}}(Z)$ \Comment{Fresh scan states}
+    \State $M_b\gets\Rev(\Mamba_{\phi_{\leftarrow}}(\Rev Z))$ \Comment{Fresh scan states}
+    \State $M\gets\Concat(M_f,M_b)W_f$
+    \State $g\gets\sigma(Mw_{\mathrm{out}}+b_g\mathbf{1}_N)$
+    \State $G\gets P^\top g$
+    \State $H\gets H+(G\mathbf{1}_D^\top)\odot\Delta$
+  \EndFor
+\EndIf
+\State $V\gets E_{\mathrm{post}}(H;\meta)$
+\State $U_K\gets\mathcal{M}_\psi(V;\meta)$
+\State \Return $U_K,\ p_{\LLM_\psi}(y\mid U_K,q)$
+\end{algorithmic}
+\end{algorithm}
+
+\section{Properties and computational cost}
+\label{sec:properties}
+
+\begin{proposition}[Pretrained equivalence at $K=1$]
+With identical pretrained parameters, preprocessing, attention execution, and
+module modes, the proposed encoder at $K=1$ computes the same mathematical
+function as the original encoder, including its merger interface.
+\end{proposition}
+\begin{proof}
+The refinement loop is empty, so $H_K=F_\theta(E_{\mathrm{pre}}(I;\meta);\meta)$.
+Applying $E_{\mathrm{post}}$ and $\mathcal{M}_\psi$ gives exactly the original
+composition in Equation~\eqref{eq:decompose} and its unchanged merger.
+\end{proof}
+Numerical validation uses the same backend, dtype, and evaluation settings,
+reporting maximum absolute and relative errors with a predeclared precision
+tolerance. LoRA must be disabled for a comparison to the original weights.
+
+\begin{proposition}[One-step update bound]
+For finite logits and token-scalar sigmoid gates,
+\begin{equation}
+\lVert h_{t+1,i}-h_{t,i}\rVert_2
+=G_{t,i}\lVert\widetilde h_{t+1,i}-h_{t,i}\rVert_2
+\leq\lVert\widetilde h_{t+1,i}-h_{t,i}\rVert_2.
+\end{equation}
+Thus $\lVert H_{t+1}-H_t\rVert_F\leq\lVert\Delta_t\rVert_F$.
+\end{proposition}
+\begin{proof}
+Substitute Equation~\eqref{eq:update} and use $0\leq G_{t,i}\leq1$.
+The Frobenius inequality follows by summing squared token norms.
+\end{proof}
+This local bound does not prove contraction, bounded trajectories, or monotonic
+task improvement. The candidate and the gate both depend on the current state.
+Forced $G=0$ preserves $H_t$; forced $G=1$ recovers vanilla recurrence
+mathematically, subject to floating-point tolerance in the implemented update.
+
+Let $C_{\mathrm{base}}$ be the cost of the complete original VLM for a fixed
+input and output protocol, and let $C_F,C_G$ be the shared-group and gate costs.
+Then
+\begin{equation}
+C_K=C_{\mathrm{base}}+(K-1)(C_F+C_G).
+\label{eq:compute}
+\end{equation}
+The number of vision-block applications is $L+(K-1)r$: $32,36,40$ for the
+initial $K=1,2,3$ settings. These counts are not measured FLOP or latency ratios.
+For fixed gate dimensions the scan cost is linear in $N$; input projection also
+costs $O(ND d_g)$. Small gates do not skip candidate computation: every
+additional pass evaluates all selected Transformer blocks and all tokens.
+
+With bias-free $W_{\mathrm{in}},W_f$, affine LayerNorm, and a biased scalar output,
+the added parameter count is
+\begin{equation}
+P_{\mathrm{gate}}=2D d_g+2d_g+2P_{\Mamba}(d_g)+2d_g^2+d_g+1.
+\label{eq:parameters}
+\end{equation}
+$P_{\Mamba}$ includes all parameters of one instantiated directional module.
+Neither parameter count grows with $K$. Actual total/trainable counts and peak
+training memory must be reported from the implementation; no such measurements
+are available in this formulation.
+
+\section{Gate-only learning objective}
+\label{sec:training}
+
+Let $\mathcal{D}_{\mathrm{train}}$ contain image--question--answer examples, and
+let $\mathcal{T}_y$ index supervised answer tokens under the model's chat
+template. With teacher forcing, optimize only $\phi$:
+\begin{equation}
+\min_{\phi}\ \mathcal{L}_{\mathrm{task}}(\phi)
+=-\mathbb{E}_{(I,q,y)\sim\mathcal{D}_{\mathrm{train}}}
+\left[\frac{1}{|\mathcal{T}_y|}
+\sum_{j\in\mathcal{T}_y}
+\log p_{\LLM_\psi}(y_j\mid y_{<j},U_K(I;\phi),q)\right].
+\label{eq:loss}
+\end{equation}
+Prompt, image-placeholder, and padding positions are masked from the loss.
+Answer terminators are supervised consistently with the chosen template.
+The initial objective contains no update penalty or gate-closing regularizer.
+
+The parameters $\theta,\psi$ remain frozen, but operations downstream of the
+gate remain differentiable with respect to their inputs. In particular,
+\begin{equation}
+\nabla_\phi\mathcal{L}_{\mathrm{task}}
+=\left(\frac{\partial U_K}{\partial\phi}\right)^\top
+  \nabla_{U_K}\mathcal{L}_{\mathrm{task}}
+\label{eq:gradient}
+\end{equation}
+requires gradients through the frozen tail, merger, language backbone, and any
+later recurrent executions. Do not enclose those paths in \texttt{no\_grad()} or
+detach intermediate refinement states. At $K=1$ the gate is unused and receives
+no task gradient by design. Start gate training at $K=2$; introduce recurrent
+vision LoRA only as a separately identified extension.
+
+The intended feasibility setting is BF16, microbatch size one, and roughly
+20\,GB GPU memory. Gate-only training still requires downstream activation
+gradients. Feasibility must be measured over a complete forward, loss, backward,
+and optimizer step; successful inference alone is insufficient evidence.
+
+\section{Controls and acceptance conditions}
+\label{sec:controls}
+
+\begin{table}[htbp]
+\centering
+\caption{Controlled architectures. All recurrent controls use the same block
+interval and total execution count.}
+\label{tab:controls}
+\begin{tabularx}{\linewidth}{@{}llY@{}}
+\toprule
+ID & Method & Update rule / gate generator \\
+\midrule
+B0 & Original & $K=1$, no added recurrence. \\
+B1 & Vanilla recurrence & $G_{t,i}=1$. \\
+B2 & MLP gate & Token-wise MLP on the same $(H_t,\Delta_t)$ features. \\
+B3 & Conv gate & Spatial $3\times3$ convolution on the restored grid. \\
+P1 & Mamba gate & Equations~\eqref{eq:gateinput}--\eqref{eq:restoregate}. \\
+C1 & Scalar damping control & Constant or learned global scalar gate. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Parameter-matched MLP controls help test gate capacity. A consistent shuffled-scan
+control, with output alignment restored and the same permutation protocol during
+training and evaluation, helps test spatial ordering. Inference-only shuffling
+also introduces distribution shift. Since ViT features already contain context,
+this control tests additional contextual processing within the gate, not the
+presence of all spatial context. B0 and fully frozen B1 have no trainable gate;
+their training status must be reported explicitly.
+
+Before claiming a functional implementation, verify:
+\begin{enumerate}
+\item Numerical original-versus-modified equivalence at $K=1$ and zero gate calls.
+\item Exactly $K$ calls per selected block and $K-1$ gate calls, using identical
+      parameter objects rather than copied layers.
+\item Coordinate-coded raster reconstruction and an exact permutation round trip
+      on a non-square grid spanning multiple windows.
+\item No cross-image influence in a supported batch: perturb one image's gate
+      inputs while checking the other image's gate output is unchanged.
+\item Finite gate values in $[0,1]$, finite loss/gradients, and gate parameter
+      changes after a genuine task-loss optimizer step at $K\geq2$.
+\item Frozen original parameters, preserved attention/position metadata, and an
+      unchanged merger interface and output ordering.
+\item Forced-zero/forced-one gate limits and empirical update-norm diagnostics.
+\item Disjoint evaluation data and recorded parameters, runtime, peak memory,
+      task metrics, and actual compute when experiments are run.
+\end{enumerate}
+
+\section{Relation to prior work and claim boundary}
+\label{sec:related}
+
+Vision-MoR uses spatial routing and patch-level recursion depths\cite{visionmor}.
+LoopLook combines a shared vision-encoder window with question-conditioned
+modulation, adaptive stopping, and token-wise fusion across loops\cite{looplook}.
+LoopUS applies selective gating to pretrained LLM latent refinement\cite{loopus}.
+SoftMoR also combines representations across visual recursion steps\cite{softmor}.
+Consequently, recurrence, parameter sharing, and gated state interpolation alone
+are not sufficient novelty claims.
+
+The present hypothesis concerns a small, spatially ordered bidirectional Mamba
+\emph{gate generator} for frozen pretrained visual refinement. Superiority over
+MLP gates (H1), the causal contribution of spatial gate context (H2), and reduced
+degradation at larger loop counts (H3) require separate evidence. No experiment
+or novelty determination is supplied here.
+
+\begin{thebibliography}{9}
+\small
+\raggedright
+\bibitem{qwen_config}
+Qwen Team.
+\emph{Qwen2.5-VL-3B-Instruct: official model configuration}.
+\url{https://huggingface.co/Qwen/Qwen2.5-VL-3B-Instruct/blob/main/config.json}.
+
+\bibitem{qwen_impl}
+Hugging Face Transformers.
+\emph{Qwen2.5-VL modeling implementation}.
+\url{https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen2_5_vl/modeling_qwen2_5_vl.py}.
+
+\bibitem{qwen_processor}
+Hugging Face Transformers.
+\emph{Qwen2-VL image processor: patch ordering used by the Qwen2.5-VL image path}.
+\url{https://github.com/huggingface/transformers/blob/main/src/transformers/models/qwen2_vl/image_processing_qwen2_vl.py}.
+
+\bibitem{mamba_impl}
+State Spaces.
+\emph{Official Mamba repository: Mamba-2 module}.
+\url{https://github.com/state-spaces/mamba/blob/main/mamba_ssm/modules/mamba2.py}.
+
+\bibitem{visionmor}
+Y. He et al.
+\emph{Vision-MoR: Scaling Vision Transformer via Patch-Level Mixture-of-Recursions}.
+AAAI, 2026.
+\url{https://ojs.aaai.org/index.php/AAAI/article/view/42471}.
+
+\bibitem{looplook}
+W. Ye et al.
+\emph{Loop to Look Better: Learning Adaptive Depth for Question-Guided
+Perception in Vision-Language Models}.
+arXiv:2610.30824, 2026.
+\url{https://arxiv.org/abs/2610.30824}.
+
+\bibitem{loopus}
+T. Park et al.
+\emph{LoopUS: Recasting Pretrained LLMs into Looped Latent Refinement Models}.
+arXiv:2605.11011, 2026.
+\url{https://arxiv.org/abs/2605.11011}.
+
+\bibitem{softmor}
+S. I. Lee and J. Park.
+\emph{Soft Mixture-of-Recursions: Going Deeper with Recursive Vision Transformers}.
+arXiv:2607.00774, 2026.
+\url{https://arxiv.org/abs/2607.00774}.
+\end{thebibliography}
+
+\end{document}

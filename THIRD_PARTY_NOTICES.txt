@@ -1,0 +1,13 @@
+Transformers / Qwen3.5
+Repository: https://github.com/huggingface/transformers
+Version: v5.22.1
+Commit: 446a570e62b04a89ea001604ada7366baac2ea67
+License: Apache License 2.0 (LICENSES/Apache-2.0.txt).
+
+The input/position-metadata preparation and output interface in
+src/looped_vision/qwen35.py are adapted from the official Qwen3.5 modeling
+implementation. The original modeling file identifies the Qwen Team and the
+HuggingFace Inc. team as copyright holders. Modifications add shared-group
+depth recurrence, token-wise LSTM-generated update gates, independent per-image
+state, optional activation checkpointing, and diagnostics. The upstream clone
+under third_party/transformers is unmodified and retains its original notices.

@@ -1,0 +1,41 @@
+{
+  "selected": "parallel_two_cached",
+  "workers": 2,
+  "cache_nf4": true,
+  "precision": "Vision/LoRA FP32; frozen decoder NF4/BF16; TF32 off; microbatch1/effective batch8",
+  "validation_updates_per_policy": 6,
+  "conditions": {
+    "k2": {
+      "reference_seconds_per_update": 7.373565418180078,
+      "optimized_seconds_per_update": 6.258163862396032,
+      "speedup": 1.178231439813562,
+      "update_time_reduction_percent": 15.127031395611413,
+      "peak_reserved_gib": 12.94921875,
+      "bitwise_exact": true,
+      "loss_max_abs": 0.0,
+      "gradient_max_abs": 0.0,
+      "parameters_max_abs": 0.0,
+      "optimizer_state_exact": true,
+      "scheduler_exact": true,
+      "rng_exact": true,
+      "dev_predictions_identical": true,
+      "dev_nll_abs_difference": 0.0
+    },
+    "k3": {
+      "reference_seconds_per_update": 8.047754721716046,
+      "optimized_seconds_per_update": 6.490425950847566,
+      "speedup": 1.2399424602733682,
+      "update_time_reduction_percent": 19.351096358170395,
+      "peak_reserved_gib": 13.97265625,
+      "bitwise_exact": true,
+      "loss_max_abs": 0.0,
+      "gradient_max_abs": 0.0,
+      "parameters_max_abs": 0.0,
+      "optimizer_state_exact": true,
+      "scheduler_exact": true,
+      "rng_exact": true,
+      "dev_predictions_identical": true,
+      "dev_nll_abs_difference": 0.0
+    }
+  }
+}

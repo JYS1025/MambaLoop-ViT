@@ -1,0 +1,30 @@
+{
+  "model_path": "artifacts/checkpoints/Qwen3.5-2B",
+  "model_repo": "Qwen/Qwen3.5-2B",
+  "model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+  "seed": 42,
+  "image_resolution": 256,
+  "start": 12,
+  "stop": 16,
+  "gate_width": 128,
+  "gate_bias": -2.0,
+  "train_steps": 8,
+  "gradient_accumulation": 1,
+  "learning_rate": 0.0001,
+  "train_examples": 8,
+  "validation_examples": 4,
+  "max_answer_tokens": 32,
+  "max_nonimage_tokens": 256,
+  "max_new_tokens": 8,
+  "checkpoint_vision": true,
+  "checkpoint_decoder": true,
+  "dataset_directory": "artifacts/synthetic_color_smoke",
+  "output_directory": "reports/baseline_smoke",
+  "methods": [
+    {"method": "original", "loops": 1},
+    {"method": "naive", "loops": 2},
+    {"method": "naive", "loops": 3},
+    {"method": "lstm", "loops": 2},
+    {"method": "lstm", "loops": 3}
+  ]
+}

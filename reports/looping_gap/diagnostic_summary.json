@@ -1,0 +1,161 @@
+{
+  "traces": {
+    "untrained_K1": {
+      "shared_rms": [
+        0.7322797514498234
+      ],
+      "merged_cosine_to_same_adapter_k1": 1.0,
+      "shared_token_pair_cosine": [
+        0.20723224431276321
+      ],
+      "shared_centered_energy_fraction": [
+        0.93304393440485
+      ]
+    },
+    "untrained_K2": {
+      "shared_rms": [
+        0.7322797514498234,
+        0.8990031778812408
+      ],
+      "merged_cosine_to_same_adapter_k1": 0.8205325454473495,
+      "shared_token_pair_cosine": [
+        0.20723224431276321,
+        0.2411898337304592
+      ],
+      "shared_centered_energy_fraction": [
+        0.93304393440485,
+        0.8967890292406082
+      ]
+    },
+    "untrained_K3": {
+      "shared_rms": [
+        0.7322797514498234,
+        0.8990031778812408,
+        1.1564636528491974
+      ],
+      "merged_cosine_to_same_adapter_k1": 0.687633715569973,
+      "shared_token_pair_cosine": [
+        0.20723224431276321,
+        0.2411898337304592,
+        0.26530197262763977
+      ],
+      "shared_centered_energy_fraction": [
+        0.93304393440485,
+        0.8967890292406082,
+        0.8525062389671803
+      ]
+    },
+    "k1_trained_K1": {
+      "shared_rms": [
+        0.7460440546274185
+      ],
+      "merged_cosine_to_same_adapter_k1": 1.0,
+      "shared_token_pair_cosine": [
+        0.25427776016294956
+      ],
+      "shared_centered_energy_fraction": [
+        0.9143088795244694
+      ]
+    },
+    "k1_trained_K2": {
+      "shared_rms": [
+        0.7460440546274185,
+        0.9059631787240505
+      ],
+      "merged_cosine_to_same_adapter_k1": 0.876135915517807,
+      "shared_token_pair_cosine": [
+        0.25427776016294956,
+        0.283796900883317
+      ],
+      "shared_centered_energy_fraction": [
+        0.9143088795244694,
+        0.8756138384342194
+      ]
+    },
+    "k1_trained_K3": {
+      "shared_rms": [
+        0.7460440546274185,
+        0.9059631787240505,
+        1.1374511867761612
+      ],
+      "merged_cosine_to_same_adapter_k1": 0.7368377670645714,
+      "shared_token_pair_cosine": [
+        0.25427776016294956,
+        0.283796900883317,
+        0.3251394834369421
+      ],
+      "shared_centered_energy_fraction": [
+        0.9143088795244694,
+        0.8756138384342194,
+        0.8151549287140369
+      ]
+    },
+    "k3_trained_K1": {
+      "shared_rms": [
+        0.7260860465466976
+      ],
+      "merged_cosine_to_same_adapter_k1": 1.0,
+      "shared_token_pair_cosine": [
+        0.20307840406894684
+      ],
+      "shared_centered_energy_fraction": [
+        0.9369662962853909
+      ]
+    },
+    "k3_trained_K2": {
+      "shared_rms": [
+        0.7260860465466976,
+        0.850990816950798
+      ],
+      "merged_cosine_to_same_adapter_k1": 0.8875095844268799,
+      "shared_token_pair_cosine": [
+        0.20307840406894684,
+        0.2717728251591325
+      ],
+      "shared_centered_energy_fraction": [
+        0.9369662962853909,
+        0.9058788046240807
+      ]
+    },
+    "k3_trained_K3": {
+      "shared_rms": [
+        0.7260860465466976,
+        0.850990816950798,
+        0.9778074882924557
+      ],
+      "merged_cosine_to_same_adapter_k1": 0.7855877056717873,
+      "shared_token_pair_cosine": [
+        0.20307840406894684,
+        0.2717728251591325,
+        0.3459050673991442
+      ],
+      "shared_centered_energy_fraction": [
+        0.9369662962853909,
+        0.9058788046240807,
+        0.870838113129139
+      ]
+    }
+  },
+  "gradient_pair_cosine_mean": {
+    "1_2": 0.5629419982433319,
+    "1_3": 0.30807847529649734,
+    "2_3": 0.7156275138258934
+  },
+  "negative_pairs_out_of_8": {
+    "1_2": 0,
+    "1_3": 0,
+    "2_3": 0
+  },
+  "gradient_cancellation_ratio_mean": 0.8351891208516615,
+  "gradient_reconstruction_max_abs_error": 1.1920928955078125e-07,
+  "native_greedy_reproduction": {
+    "k1_trained": {
+      "matched": 64,
+      "n": 64
+    },
+    "k3_trained": {
+      "matched": 64,
+      "n": 64
+    }
+  }
+}

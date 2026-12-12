@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "looped-vision"
+version = "0.1.0"
+description = "Controlled Qwen3.5 vision-depth recurrence experiments"
+requires-python = ">=3.11"
+dependencies = [
+  "torch==2.6.0",
+  "torchvision==0.21.0",
+  "transformers==5.22.1",
+  "accelerate>=1.0,<2",
+  "pillow>=10",
+  "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.9"]
+hybrid = ["bitsandbytes==0.50.2", "peft==0.21.0"]
+
+[project.scripts]
+looped-vision = "looped_vision.experiment:main"
+looped-vqa = "looped_vision.train_vqa:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["cuda: CUDA-dependent correctness checks"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"

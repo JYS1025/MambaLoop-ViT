@@ -1,0 +1,7 @@
+name,configuration,method,loops,resolution,supervised_tokens,sequence_length,quantized_llm_linears,trainable_parameters,peak_allocated_gib,peak_reserved_gib,seconds_per_example,status
+bf16_384,BF16 LLM / BF16 Vision,lstm,3,384,17,188,0,591233,4.267085075378418,4.306640625,0.6477040538253883,passed
+vision_fp32_384,BF16 LLM / FP32 Vision,lstm,3,384,17,188,0,591233,4.911463737487793,4.962890625,0.5548974895306552,passed
+hybrid_384,NF4 LLM / FP32 Vision,lstm,3,384,17,188,186,591233,3.039274215698242,3.068359375,0.7675455217637742,passed
+hybrid_512_long,NF4 LLM / FP32 Vision (512 long),lstm,3,512,257,540,186,591233,3.773322105407715,4.00390625,1.112203690650252,passed
+hybrid_naive_384,NF4 LLM / FP32 Vision (naive),naive,3,384,17,188,186,196608,3.00893497467041,3.0390625,0.7251831961330026,passed
+hybrid_k1_lora_384,NF4 LLM / FP32 Vision (K1 LoRA),naive,1,384,17,188,186,196608,3.300872325897217,3.3515625,0.6536421230994165,passed

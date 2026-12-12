@@ -1,0 +1,26 @@
+{
+  "base_config": "configs/gqa_naive_100k.json",
+  "loop": {
+    "start": 10,
+    "stop": 23,
+    "loops": 2
+  },
+  "adapter": {
+    "scope": "all_attention_mlp",
+    "initialization": "pissa",
+    "rank": 8,
+    "alpha": 16,
+    "init_cache": "artifacts/window_spectral/pissa_full_vision_r8_a16_fp32.pt"
+  },
+  "train_limit": 10000,
+  "overrides": {
+    "parallel_examples": 1,
+    "num_workers": 2,
+    "dev_accuracy_samples_seen": [
+      5000,
+      10000
+    ],
+    "eval_interval": 250,
+    "save_interval": 125
+  }
+}

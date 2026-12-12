@@ -1,0 +1,213 @@
+Qwen3.5-2B: main VQA training interface
+====================================
+
+1. Scope and data
+
+P0 original K1; P1 naive K3; P2 fixed sigmoid(-2) damping K3;
+P3 learned global sigmoid(b) damping K3; P4 token-wise depth-LSTM gate K3.
+All five train rank-8 Vision LoRA at blocks 12–15 attn.qkv/attn.proj.
+F0/F1/F2/F3 are frozen evaluation-only references (original/naive/fixed/LSTM).
+This stage does not implement the proposed spatial Mamba gate.
+
+Required: CUDA, local pinned model and Transformers clone, hybrid extras.
+Training supports one still image and one question per microbatch on one GPU.
+All base parameters, merger, and language model remain frozen. Downstream
+operations stay differentiable after trainable vision features.
+
+Use official GQA balanced questionId -> annotation JSON dictionaries. Extract
+images into a directory containing <imageId>.jpg. See README for prepare-gqa.
+--plan-only selects metadata before the image files are present and writes
+required_images.txt. The trainer still audits actual image files and bytes.
+This tool reads local dataset files; obtain them under the dataset's terms.
+
+Automated preparation from the public archives:
+
+.venv/bin/python scripts/fetch_gqa.py --mirror
+
+This extracts only the official train/val/testdev balanced question JSON files
+and pilot-selected images, using HTTP ranges. Default storage is
+artifacts/datasets/gqa; manifests are in artifacts/gqa_pilot. The optional pinned
+Hugging Face mirror must match every official ZIP member's filename, size, and
+CRC before use. Extracted members pass CRC/size checks and receive SHA256 hashes.
+provenance.json records official URLs/ETag/size, actual transport/revision, and
+annotation/manifest hashes. image_checksums.json records every selected image.
+Rerunning keeps verified files. Omit --mirror to use the official transfer only.
+
+Before main training:
+
+.venv/bin/python scripts/preflight_gqa.py --run-debug
+
+This fully decodes all selected images and processes every train/dev QA with
+the actual processor/token budgets. It creates a separate 128-train/32-dev
+debug subset, including the longest token inputs/largest grids. P0–P4 each run
+20 updates; P4 continues to 100. Timing discards the first three updates.
+input_validation.json, gpu_preflight.json, debug configs, logs, checkpoints,
+development predictions, and gate maps are under artifacts/gqa_preflight.
+The main pilot initializes fresh adapters. No final model inference is run.
+The debug accuracy is a plumbing/stability check, not a benchmark conclusion.
+After success, readiness.json locks the checked configuration, source, and
+evidence. To verify it without starting a GPU job:
+
+.venv/bin/python scripts/preflight_gqa.py --verify-ready
+
+run_gqa_pilot.sh performs this check before each condition. Its optional fourth
+argument selects a different preflight directory; defaults to
+artifacts/gqa_preflight. Console logs are stored in the pilot output's logs/.
+
+Final is selected first; every image ID in the final source balanced annotations
+is reserved. Dev excludes those IDs, then train excludes final and selected dev
+IDs. Source SHA256 and selection counts are recorded.
+
+Manifest format: JSONL, one question per row:
+
+{"id":"qid","image_id":"imgid","image":"../../data/images/imgid.jpg",
+ "question":"What color is the car?","answer":"red","types":{"semantic":"attr"},
+ "source_split":"train","dataset":"gqa","is_balanced":true,"image_sha256":"..."}
+
+id/image_id/image/question/answer/source_split/dataset are nonempty strings.
+types is optional; official structural/semantic/detailed types are preserved.
+image_sha256 is optional; when present it must match the actual file bytes.
+Images resolve relative to the manifest. Train/dev/final roles require source
+split train/val/testdev. GQA requires is_balanced=true. Synthetic checks use
+dataset=synthetic_debug explicitly in both manifests and configuration.
+
+Audits reject overlapping question IDs, image IDs, or image byte hashes. They
+do not detect every reencoded/near-duplicate image or pretraining contamination.
+Final evaluation checks checkpoint train/dev IDs and hashes. Training reads only
+train/dev manifests. Final handling during preparation is sample selection.
+
+2. Configuration
+
+configs/gqa_pilot.json overrides validated defaults in model_runtime.DEFAULTS.
+Config paths resolve relative to the repository root; absolute paths work.
+Unknown keys fail. Default settings:
+
+- Seed 42, one epoch, 10K questions -> 1,250 optimizer updates.
+- Microbatch 1; accumulation 8; workers 2 with spawn and prefetch 2.
+- Image maximum pixel area 384^2 with aspect ratio retained. Actual grid and
+  sequence/supervised token counts are logged per sample.
+- Answer cap 32 includes first assistant end-of-turn EOS. Nonimage cap 256
+  includes complete encoded text/template suffix. No silent truncation/drop.
+- Identical short-answer prompt for every case, thinking disabled.
+- AdamW betas [.9,.95], matrix weight decay .01, vector/scalar decay 0;
+  LR Vision LoRA=3e-5, LSTM=1e-4, scalar=1e-3; global gradient clip=1.
+- Warmup ceil(.03 * total_updates), then cosine. Initial optimizer update uses
+  zero LR following the standard step-0 LambdaLR warmup convention.
+- Average answer-token CE per QA, then average QAs in the accumulation window.
+  The incomplete last window uses its actual QA count.
+- Checkpoint every 250 updates and epoch end. Three numbered snapshots plus
+  latest.pt/best.pt. Initial step zero is checkpointed too.
+- Every 250 updates: NLL on first 256 dev QAs. Each epoch: full dev NLL and
+  greedy generation. Best checkpoint uses dev accuracy, ties retain earlier.
+- Generation cap 32; cap hits are recorded, never removed from scoring.
+- Deterministic algorithms, TF32 off; Vision LoRA dropout 0. Vision/decoder
+  checkpointing uses nonreentrant implementations. Training use_cache=False.
+- Frozen decoder NF4/double quantization, BF16 compute. Unquantized FP32
+  vision/merger/LoRA/gate. Tied language embedding/head remain BF16.
+
+3. Training, continuation, and outputs
+
+For the submitted detached experiment queue and its live status, safety bounds,
+fixed final-evaluation protocol and stop/resume commands, see docs/OVERNIGHT.txt.
+The preparation readiness.json is historical evidence, not a live job status.
+
+.venv/bin/python -m looped_vision.train_vqa train \
+  --config configs/gqa_pilot.json --case P4 --seed 42 \
+  --output artifacts/runs/gqa_pilot_seed42/P4
+
+Use a fresh output directory. For five sequential separate-process runs:
+
+bash scripts/run_gqa_pilot.sh configs/gqa_pilot.json artifacts/runs/gqa_pilot_seed42 42
+
+The shell runner resumes existing latest.pt files. It never evaluates final.
+--stop-after-updates N saves complete optimizer boundaries without changing the
+original schedule or epoch budget. Resume the original run's latest checkpoint:
+
+.venv/bin/python -m looped_vision.train_vqa train \
+  --config configs/gqa_pilot.json --case P4 --seed 42 \
+  --output artifacts/runs/gqa_pilot_seed42/P4 \
+  --resume artifacts/runs/gqa_pilot_seed42/P4/checkpoints/latest.pt
+
+Supported continuation uses latest.pt in the original run directory. Branching
+an older snapshot into a new history is outside this interface's tested scope.
+Numbered/best snapshots can be evaluated explicitly.
+
+Resume validates revision, adapter initialization, code SHA256, package versions,
+resolved config, dataset metadata, and image hashes. It restores adapters/gates,
+Adam state, scheduler, Python/NumPy/Torch/CUDA RNG, epoch, and next-sample cursor.
+Prefetch cannot advance that cursor. Validation preserves training RNG and
+restores train/eval mode. History newer than the saved cursor is truncated;
+one incomplete trailing log line is tolerated. Checkpoint files are atomic.
+After an interruption between saves, training replays from the last checkpoint.
+There is no mid-microbatch resume. Base 2B weights are not in light checkpoints;
+keep the pinned model/source/data at recorded paths for strict continuation.
+
+Each run contains:
+- experiment.json: resolved config, split identity, initialization hashes,
+  source/environment/model/precision audits, LoRA targets, parameter count.
+- training.jsonl: sample order, input lengths/grids, mean NLL, preclip gradient
+  norm, actual LR, elapsed update time, sample cursor.
+- dev_loss_step_*.json: periodic development answer NLL.
+- dev_step_*.json: epoch dev NLL/accuracy/type counts/all predictions.
+- checkpoints/latest.pt, best.pt, step_*.pt: light weights plus training state.
+- summary.json: status, update count, parameters, peak allocated/reserved
+  PyTorch VRAM, visible/free VRAM, final scalar value where applicable.
+
+Training asserts finite loss, nonzero finite overall gradient, every whitelisted
+parameter connected, and no frozen parameter gradient. LoRA A can have a
+zero-valued first-step gradient because LoRA B starts at zero; it must still be
+connected. K3 recurrent LSTM gradients and K1 checkpoint parity have tests.
+
+4. Evaluation and diagnostics
+
+Choose settings and checkpoint using dev. Then lock settings before final:
+
+.venv/bin/python -m looped_vision.train_vqa evaluate \
+  --checkpoint artifacts/runs/gqa_pilot_seed42/P4/checkpoints/best.pt \
+  --manifest artifacts/gqa_pilot/final.jsonl --role final --output artifacts/P4_final.json
+
+For development use dev.jsonl and --role dev. Frozen references omit checkpoint
+and supply --config configs/gqa_pilot.json --case F0 (or F1/F2/F3).
+Trained evaluation reads its config from checkpoint, preventing override drift.
+
+Official GQA accuracy compares predicted strings directly to gold answers:
+https://github.com/dorarad/gqa/blob/master/evaluation/eval.py
+Generation removes special tokens and trims outer whitespace. No lowercasing,
+article/punctuation stripping, synonym mapping, or vocabulary guessing.
+Missing/duplicate/extra predictions fail. Generation errors abort rather than
+reducing the denominator. This implements accuracy and type summaries, not the
+complete GQA validity/plausibility/consistency/distribution metric suite.
+Evaluation writes all metrics/predictions and a separate official-format
+[{questionId,prediction}, ...] export.
+
+Compare P4 against P0 (repeat for P1/P2/P3 after evaluating those checkpoints):
+
+.venv/bin/python -m looped_vision.train_vqa compare \
+  --manifest artifacts/gqa_pilot/final.jsonl \
+  --a artifacts/P4_final.json --b artifacts/P0_final.json \
+  --repeats 2000 --seed 42 --output artifacts/P4_minus_P0.json
+
+Both results must cover the identical final manifest. Bootstrap resamples paired
+image clusters; each replicate uses total correct / total QA. Its 95% percentile
+CI is conditional evaluation uncertainty, not uncertainty over training seeds.
+
+.venv/bin/python -m looped_vision.train_vqa analyze \
+  --checkpoint artifacts/runs/gqa_pilot_seed42/P4/checkpoints/best.pt \
+  --manifest artifacts/gqa_pilot/dev.jsonl --limit 8 --output artifacts/P4_gates
+
+Exports raster patch-grid .npz arrays, PNGs per additional loop with absolute
+black=0/white=1 intensity, hidden/update norms, and hidden cosine. P0 has no gate;
+P1 effective gates are 1. FLOPs are not implemented; block counts must not be
+called FLOPs. Compare methods with actual runtime and memory measurements.
+
+5. Reproduce implementation checks
+
+.venv/bin/python -m pytest -q
+.venv/bin/python scripts/check_main_training.py --output artifacts/main_training_verification
+
+Use a new integration output directory. The script generates 5 train / 2 dev /
+2 final color questions and runs all five controls over 2 epochs / 6 updates,
+exact resume after update 2, a spawn-worker training run, held-out/frozen
+generation, paired comparison, and gate exports. Every fixture is synthetic_debug.
+verification.json records checks/source hashes. This validates implementation;
+it does not measure real GQA quality, long-run stability, or method advantage.

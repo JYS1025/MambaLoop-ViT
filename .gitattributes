@@ -1,0 +1,5 @@
+# Keep hash-bound source, configuration, and result tables byte-stable across platforms.
+* text=auto eol=lf
+*.png binary
+*.pdf binary
+*.npz binary

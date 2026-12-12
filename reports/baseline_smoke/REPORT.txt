@@ -1,0 +1,45 @@
+Qwen3.5 depth-recurrence controls — completed smoke experiment
+
+Dataset: synthetic_color_smoke_not_a_research_benchmark
+This run validates the implementation. It is not a GQA/TextVQA benchmark.
+Model: Qwen/Qwen3.5-2B @ 15852e8c16360a2fea060d615a32b45270f8a8fc
+Transformers: 5.22.1 @ 446a570e62b04a89ea001604ada7366baac2ea67
+PyTorch: 2.6.0+cu124; CUDA runtime: 12.4; GPU: GRID A100D-20C
+Optional kernels: {'fla': False, 'causal_conv1d': False}
+Seed: 42; resolution budget: 256
+Train/validation examples: 8/4
+
+K=1 equivalence:
+{
+  "vision_max_abs_error": 0.0,
+  "full_model_logits_max_abs_error": 0.0,
+  "gate_calls": 0,
+  "native_answer_nll": 3.3183298110961914,
+  "sparse_answer_nll": 3.3183298110961914,
+  "sparse_loss_abs_error": 0.0
+}
+
+Method          Params  Steps    NLL before    NLL after    EM     Peak allocated / reserved GiB
+original_k1          0      0      3.333017     3.333017 100.0%       4.168 / 4.188
+naive_k2             0      0      3.817005     3.817005 100.0%       4.168 / 4.188
+naive_k3             0      0      4.074564     4.074564 100.0%       4.168 / 4.188
+lstm_k2        394,625      8      3.650230     3.586954 100.0%       4.195 / 4.221
+lstm_k3        394,625      8      3.855702     3.787912 100.0%       4.201 / 4.217
+
+Interpretation and limits:
+- Original/naive are frozen references: there is no optimizer for them.
+- LSTM controls receive the same 8-step budget, trained separately per K.
+- All validation colors are easy; saturated exact match cannot establish a method advantage.
+- NLL supervises answer tokens plus the first end-of-turn token, excluding template suffixes.
+- NLL changes alone on four synthetic validation examples are not evidence of research improvement.
+- At K=2 the LSTM has one call; recurrent hidden weights have zero gradient as expected.
+- At K=3 recurrent-weight gradient history is checked in gradient_audit.json.
+- Native masked CE and answer-position-only CE are compared in k1_equivalence.
+- Peak measurements apply to this input/token budget, cache setting, and checkpointing setup only.
+- Runtime uses the upstream PyTorch fallback unless the optional-kernel fields say otherwise.
+- Forward latency is a three-repeat smoke measurement, not a statistically stable speed comparison.
+- FLOPs, large-dataset evaluation, multiple seeds, and the proposed Mamba gate remain future work.
+
+Reproduce:
+.venv/bin/python -m looped_vision.experiment --config configs/baseline_smoke.json
+.venv/bin/python scripts/summarize_baselines.py reports/baseline_smoke

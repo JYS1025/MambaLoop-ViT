@@ -1,0 +1,126 @@
+Qwen3.5-2B 본 학습 코드 구현 및 검증
+2026-11-06 UTC
+
+후속 상태: 실제 GQA 준비/사전 검증은 reports/gqa_preparation/REPORT.txt를 확인한다.
+아래 내용은 실데이터 준비 전의 구현 검증 기록으로 보존한다.
+
+결과
+
+검토된 v3 계획의 P0–P4를 공통 학습/평가 인터페이스로 구현했다.
+Frozen NF4 decoder(BF16 compute), unquantized FP32 vision/merger/LoRA/gate
+구성을 유지한다. 실제 GQA 데이터 준비와 본 학습은 아직 수행하지 않았다.
+이 보고서는 구현 정확성 검증이며 성능 향상이나 novelty의 근거가 아니다.
+
+구현 범위
+
+- original K1, naive K3, fixed damping K3, learned scalar K3, LSTM gate K3.
+- 공통 rank8/alpha16 Vision LoRA: blocks12–15 attn.qkv/attn.proj 8개.
+- Gate/scalar/LoRA 분리 AdamW LR groups, bias/norm/scalar weight decay 제외.
+- Answer-token CE + 첫 end-of-turn EOS, 나머지 prompt/image/template suffix mask.
+- Frozen downstream gradient 보존, 모든 trainable 연결 및 frozen grad 없음 검사.
+- K1 학습에도 K>1과 같은 nonreentrant vision checkpoint 정책 적용.
+- GQA balanced 로컬 annotation 선택, split metadata 및 image bytes audit.
+- Lazy CPU image processing, spawn DataLoader, deterministic epoch order.
+  Prompt/full은 image tensor 공유. 이미지 전체를 GPU/host에 캐싱하지 않는다.
+- Optimizer boundary의 atomic light checkpoint, optimizer/scheduler/RNG/cursor resume.
+- Periodic dev NLL, epoch dev generation, dev-best checkpoint 선택.
+- Official GQA criterion의 정확한 문자열 일치, QA-average 및 유형별 summary.
+- Final과 train/dev 교집합 차단, prediction coverage 엄격 검사.
+- Paired image-cluster bootstrap과 development gate heatmap/representation diagnostics.
+- Source/model/data/initialization hash, precision audit, parameters, memory/runtime 기록.
+
+파일
+
+src/looped_vision/train_vqa.py       본 CLI
+src/looped_vision/trainer.py         AdamW/schedule/checkpoint/resume
+src/looped_vision/model_runtime.py   조건/초기화/정밀도/provenance
+src/looped_vision/gqa_data.py        데이터 준비/누수 검사/lazy Dataset/DataLoader
+src/looped_vision/evaluation.py      GQA scoring/generation/paired bootstrap
+src/looped_vision/qwen35.py          공유 group recurrence 및 K1 checkpoint 정책
+src/looped_vision/gates.py           LSTM/scalar gates
+configs/gqa_pilot.json              10K/1epoch pilot
+scripts/run_gqa_pilot.sh            5조건 순차 실행, latest checkpoint 자동 재개
+scripts/check_main_training.py      실제 2B 합성 CLI 통합 검증 재현
+docs/TRAINING.txt                   데이터 schema, 명령, resume 범위, 출력 설명
+
+검증 환경
+
+GPU: GRID A100D-20C, CUDA visible 약20GB.
+PyTorch 2.6.0+cu124 / Transformers5.22.1 / PEFT0.21.0 / bitsandbytes0.50.2.
+Transformers commit: 446a570e62b04a89ea001604ada7366baac2ea67.
+Model revision: 15852e8c16360a2fea060d615a32b45270f8a8fc.
+LLM linear186개 NF4; embedding/tied head BF16; vision/merger/trainable FP32.
+Vision autocast/TF32 off; deterministic algorithms on.
+Optional causal_conv1d/flash-linear-attention 미설치, upstream PyTorch fallback 사용.
+Upstream clone은 수정하지 않았다.
+
+실행한 검증
+
+1. .venv/bin/python -m pytest -q
+   30 passed, 11.39초. Skip 없음.
+   K1 native 출력/gradient parity, 공유 객체, raster geometry/image isolation,
+   c=0/1 한계, LSTM K3 recurrent gradient, FP32 경계 및 LoRA 범위,
+   정답 마스킹, scalar 학습, 정확한 GQA scoring, image hash 누수 검사,
+   불완전 accumulation window 및 checkpoint/resume를 포함한다.
+
+2. 실제 2B 모델 합성 CLI 통합 실행
+   .venv/bin/python scripts/check_main_training.py \
+     --output artifacts/main_training_verification
+
+   합성 color QA: train5/dev2/final2, single128px image, seed42,
+   2epochs, accumulation2, 총6optimizer updates, supervised tokens2/sample.
+   모든 fixture는 dataset=synthetic_debug로 구분한다.
+
+   Case  Trainable parameters  Peak PyTorch reserved GiB  상태
+   P0    196,608               2.994                     완료
+   P1    196,608               2.994                     완료
+   P2    196,608               2.994                     완료
+   P3    196,609               2.994                     완료
+   P4    591,233               3.002                     완료
+
+   - P0–P4 초기 Vision LoRA hash 동일.
+   - 5조건 모두 adapters update 확인. P3 scalar/P4 LSTM도 update 확인.
+   - P2 sigmoid 고정값 약0.119202919 유지.
+   - P3 sigmoid 최종값 약0.119017124. 아주 짧은 검증에서의 이동값이며
+     실제 GQA에서 scalar adaptation이 충분하다는 결론이 아니다.
+   - P4 step2에서 중단/재개한 실행과 6steps 연속 실행의 parameter tensors,
+     Adam state, scheduler, RNG, epoch/sample cursor, metadata가 bitwise 동일.
+     Sample IDs, loss, preclip gradient norm, LR history도 동일.
+   - 별도 workers=2/spawn의 실제 training+epoch dev evaluation 통과.
+     Train5, accumulation8의 불완전 window도 정상 처리.
+   - P0/P4 checkpoint의 합성 held-out generation과 frozen F0 generation 통과.
+   - 동일 final manifest의 paired comparison 통과.
+   - P4 dev2개 x 추가 loop2회의 gate array/PNG 총4개 저장 통과.
+
+3. Ruff src/tests/새 integration script 검사 및 shell syntax 검사 통과.
+   Editable install 갱신으로 looped-vqa entrypoint 등록.
+
+증거
+
+verification.json: 재개 bitwise 동등성, 초기화/업데이트, parameters/memory, 소스 SHA256.
+integration_runs.json: 5조건별 sample order, loss/LR/norm/runtime, metadata와 dev metrics.
+gate_analysis.json, example_gate.npz, example_gate.png: 실제 gate 출력 예시.
+P0_final.json / P4_final.json / F0_final.json / paired.json: 합성 평가 경로 산출물.
+전체 log/config/checkpoint/이미지: ignored artifacts/main_training_verification/.
+이 파일들의 "final"은 합성 fixture hold-out이며 실제 GQA final을 뜻하지 않는다.
+
+한계와 다음 작업
+
+- 실제 GQA annotation/이미지가 아직 없어 본 학습은 실행하지 않았다.
+  데이터 준비 후 실제128QA debug와 대표384px 입력 profiling을 먼저 수행한다.
+- 128px/짧은 정답의 약3GiB는 10K GQA의 peak/처리량 보장이 아니다.
+  이전384px/512px 혼합 정밀도 feasibility 결과는 reports/hybrid_precision/에 있다.
+- 이 evaluator는 GQA accuracy와 유형 summaries를 구현한다. 전체 validity,
+  plausibility, consistency, distribution metric suite는 포함하지 않는다.
+- Resume의 지원 경로는 같은 run directory의 latest.pt다. 원본 모델/소스/데이터
+  경로를 유지한다. Branching 또는 설정/데이터 변경을 동반한 재개는 범위 밖이다.
+- Dense-model FLOPs 산출, 장시간 안정성, 실제 GQA accuracy, seed variance는 미측정.
+- Bi-Mamba 및 선택적 후속 ablation은 구현 범위에서 분리했다.
+
+실행 시작점
+
+README.md와 docs/TRAINING.txt의 prepare-gqa를 수행한 후:
+
+bash scripts/run_gqa_pilot.sh configs/gqa_pilot.json artifacts/runs/gqa_pilot_seed42 42
+
+최종 데이터 평가는 설정을 dev에서 고정한 뒤 별도 evaluate 명령으로 실행한다.

@@ -1,0 +1,33 @@
+{
+  "normal_accuracy": 0.695,
+  "same_checkpoint_bypass_accuracy": 0.691,
+  "normal_nll": 0.4786468509158549,
+  "bypass_nll": 0.48038456366552057,
+  "prediction_agreement": 0.968,
+  "prediction_changes": 32,
+  "normal_only_correct": 12,
+  "bypass_only_correct": 8,
+  "accuracy_difference_pp": 0.4,
+  "accuracy_difference_ci95_pp": [
+    -0.40529937974151775,
+    1.2974375923477717
+  ],
+  "gate_mean": 0.11663453280925751,
+  "gate_std": 0.0026276835706084967,
+  "gate_min": 0.10682644695043564,
+  "gate_max": 0.1255931705236435,
+  "gate_below_0_01_fraction": 0.0,
+  "candidate_update_over_hidden_mean": 0.7884711623191833,
+  "actual_update_over_hidden_mean": 0.09206413477659225,
+  "accepted_fraction_of_candidate_mean": 0.11673273891210556,
+  "merged_feature_relative_l2_mean": 0.1544608622789383,
+  "identical_bf16_merged_images": 0,
+  "unique_images": 930,
+  "sampled_tokens": 481152,
+  "subset_questions": 128,
+  "subset_normal_accuracy": 0.6640625,
+  "subset_fixed_initial_gate_accuracy": 0.671875,
+  "subset_fixed_gate_prediction_agreement": 0.9921875,
+  "subset_open_gate_accuracy": 0.59375,
+  "parameters_and_checkpoint_unchanged": true
+}

@@ -1,0 +1,137 @@
+GQA 데이터 준비 및 본 학습 사전 검증
+2026-11-06 UTC
+
+후속: 15:26UTC 본 실험이 제출됐다. reports/gqa_overnight/LAUNCH.txt와
+artifacts/runs/gqa_pilot_seed42/control/status.json이 최신 실행 상태다.
+아래 내용은 준비 완료 시점의 기록으로 보존한다.
+
+상태: 실제 데이터 및 본 학습 준비 완료. readiness 검사 통과. 본 학습은 미실행.
+
+데이터
+
+공식 GQA questions v1.2의 balanced annotations를 사용한다.
+원본 train943,000 / val132,062 / testdev12,578 QA에서 seed42로 선택했다.
+
+분할       QA        고유 이미지    원래 source split
+Train      10,000    8,963          train balanced
+Dev         1,000      930          validation balanced
+Final       2,000      386          test-dev balanced
+합계       13,000   10,279
+
+질문 ID, 이미지 ID, 실제 이미지 파일 SHA256 기준 분할 간 교집합은 없다.
+Final source 전체 이미지 ID를 먼저 예약한 뒤 dev/train을 선택했다.
+Final은 파일 무결성만 확인하며 모델 추론/정확도 평가에는 사용하지 않는다.
+모델 사전학습 데이터와의 중복이나 재인코딩된 유사 이미지까지 배제했다는 뜻은 아니다.
+
+출처와 파일 검증
+
+공식: https://cs.stanford.edu/people/dorarad/gqa/download.html
+Questions: https://downloads.cs.stanford.edu/nlp/data/gqa/questions1.2.zip
+Images: https://downloads.cs.stanford.edu/nlp/data/gqa/images.zip
+
+공식 서버의 HTTPS503 및 느린 전송을 관측해 공개 미러를 함께 사용했다.
+미러: https://huggingface.co/datasets/zrchen03/llava_eval
+고정 revision: 72af8107904517f819df370a46a9c73bdac8a2ba.
+미러를 Stanford가 운영한다고 간주하지 않는다. 사용 전 두 ZIP의 모든 member
+filename/size/CRC를 공식 archive index와 비교해 일치함을 확인했다.
+이후 재개에서는 공식/미러 archive identity(ETag/size/URL)가 동일할 때 검증을 재사용했다.
+각 annotation/image도 ZIP member size/CRC를 검증하고 SHA256을 기록했다.
+SHA256은 받은 파일의 기록값이며, 공식 출판자가 제공한 SHA256과 비교한 것은 아니다.
+
+선택 원본 JPEG만 HTTP range로 받아 전체21.8GB image ZIP을 저장하지 않았다.
+이미지 파일 합계1,454,399,325bytes; annotation3개 합계937,716,830bytes.
+현재 데이터 디렉터리 사용량은 파일/metadata를 포함해 약2.3GiB다.
+전체 이미지의 PIL format verify와10,279장 전체 완전 디코딩을 통과했다.
+실제 processor로 train/dev11,000 QA를 모두 검사했으며 truncation/누락 없이 통과했다.
+최대 sequence length197, 최대 supervised tokens5(EOS포함), 최대 vision patches576.
+정답 cap32 / nonimage cap256 /384px area 정책을 그대로 유지한다.
+전체 processor 검사는 약116.2초였다. 입력 통계는 input_validation.json에 보존한다.
+
+저장 위치
+
+artifacts/datasets/gqa/annotations/   공식 balanced JSON3개
+artifacts/datasets/gqa/images/        원본 이미지10,279개
+artifacts/datasets/gqa/provenance.json
+artifacts/datasets/gqa/image_checksums.json
+artifacts/gqa_pilot/train.jsonl
+artifacts/gqa_pilot/dev.jsonl
+artifacts/gqa_pilot/final.jsonl
+artifacts/gqa_pilot/selection.json
+artifacts/gqa_pilot/split_audit.json
+
+이 폴더들은 Git에서 제외한다. 본 보고서 폴더의 data_provenance.json,
+selection.json, split_audit.json에 파일 출처/해시/선택/요약을 보존한다.
+
+사전 검증 범위
+
+- 모든 선택 이미지 완전 디코딩, train/dev11,000 QA 전체 실제 processor 검사.
+- 긴 sequence/answer 및 큰 grid를 포함하는 별도 train128/dev32 debug 표본.
+- P0–P4 각20updates, 공통 accumulation8, FP32 Vision LoRA, frozen NF4 LLM.
+- 첫3updates 및 debug epoch의 worker 재시작 update를 steady timing에서 제외.
+- P4는100updates까지 연장해 finite loss/gradient와 task update를 확인한다.
+- Debug adapters는 본 pilot 초기값으로 재사용하지 않는다.
+- 최종 평가 데이터의 모델 추론은 수행하지 않는다.
+
+동일 구간20-update 측정 결과:
+
+Case  Parameters  Steady seconds/update  Peak reserved GiB  1,250updates 예상h
+P0    196,608      8.279                  3.063              2.87
+P1    196,608      8.822                  3.082              3.06
+P2    196,608      8.849                  3.082              3.07
+P3    196,609      8.480                  3.082              2.94
+P4    591,233      8.666                  3.111              3.01
+
+모든 조건에서 동일한 초기 LoRA hash 및 첫20updates의 sample order를 확인했다.
+160 QA exposures/조건, warmup1–3 및 debug epoch worker 재시작 step17을 제외한
+16updates로 steady 평균을 계산했다. Loss/gradient가 finite였고 adapters/gate가
+갱신됐다. Fixed gate는0.119202919를 유지했고 learned scalar는약0.118657432로 이동했다.
+20-update 작업 이후 free VRAM은 약14.4GiB였다. Reserved는 PyTorch allocator의
+관측치이며 CUDA context/다른 process 등 GPU 전체 사용량을 대신하지 않는다.
+
+각 조건의 dev32 NLL+generation은32.6–35.5초, generation cap hit는 모두0이었다.
+이는 실행 경로 점검이며 방법 간 정확도 비교가 아니다. 후속 P4의 추가 학습은
+다른 조건보다 긴 debug 예산이므로 그 정확도를 동등 예산 비교로 해석하지 않는다.
+별도100-update LSTM 안정성 점검도 완료했다.
+총800 QA exposures, epoch6+32samples까지 재개/연속 진행했다. 모든 loss/gradient가
+finite였고 peak reserved3.111GiB, 작업 후 free14.407GiB였다.
+Debug config는8epochs/128updates의 LR schedule을 유지한 채100에서 의도적으로
+중단했으므로 summary의 status=stopped는 정상적인 bounded stop이다.
+Dev32의 초기/100-update 정확도는 모두56.25%, answer NLL은0.81822→0.81957이었다.
+이 작은 debug 표본에서 개선은 관찰되지 않았으며 성능 향상을 주장하지 않는다.
+학습 기능/수치 안정성/메모리 가능성을 확인한 결과다. Main에서는 새 adapters를 시작한다.
+
+개발 이미지4개의 추가 loop2회 gate map4개(NPZ)/8개(PNG)를 검사했다.
+모든 gate가 finite/[0,1]을 만족했고 관측 범위는 약0.11325–0.12099였다.
+Gate/representation diagnostics는 gate_analysis.json과 example_gate.*에 있다.
+
+최종 검사: unit tests39개 통과(10.61초), Ruff 통과, shell syntax 통과.
+데이터/설정/학습 소스와 사전 검증 증거 파일의 해시를 다시 검사해 readiness=ready를
+기록했다. 근거는 readiness.json / gpu_preflight.json / validation.json이다.
+전체180 optimizer updates(P0–P3 각20, P4 100)의 원시 기록은 training_trace.json에 있다.
+Final 모델 평가와 본10K pilot은 시작하지 않았다.
+
+현재 입력/GPU에서의 순수 학습 외삽은 5조건 합계약14.96h다.
+Dev1K+final2K를 조건마다 평가하는 비용의 단순 외삽은 추가약4.41h다.
+주기적 dev256 NLL, 시작/저장, vGPU 변동은 별도이므로 초기12–18h 계획보다
+전체 실행 시간은 늘어날 수 있다. 약20h+추가 여유를 기준으로 검토한다.
+이는 짧은128-QA subset의 관측을 확장한 계획치이며 전체10K/15K generation을
+실행해 측정한 완료시간이 아니다. 자세한 산식/원시값은 compute_profile.json 참조.
+
+실행 인터페이스
+
+데이터 준비 재현:
+.venv/bin/python scripts/fetch_gqa.py --mirror --workers 16
+
+사전 검증 재현/재개:
+.venv/bin/python scripts/preflight_gqa.py --run-debug
+
+준비 완료 여부와 데이터/설정/학습 코드 해시 검사:
+.venv/bin/python scripts/preflight_gqa.py --verify-ready
+
+본 학습 시작:
+bash scripts/run_gqa_pilot.sh configs/gqa_pilot.json artifacts/runs/gqa_pilot_seed42 42
+
+본 pilot은 조건마다 새로운 모델/adapters를 로드해 P0→P1→P2→P3→P4 순서로 실행한다.
+각각10K QA/1epoch/1,250updates. 5조건 합계50K exposures/6,250updates.
+매조건 시작 전 readiness 검사를 수행하고 logs/에 console log를 저장한다.
+기존 latest.pt가 있으면 동일 설정으로 재개한다. Final 평가는 별도 명령이다.

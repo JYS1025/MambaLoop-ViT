@@ -1,0 +1,87 @@
+Unattended GQA pilot
+===================
+
+The submitted queue runs in tmux session gqa_pilot_seed42. Its Python supervisor
+is independent of the interactive SSH/Codex terminal. The server must remain on;
+a host reboot requires explicit checkpoint resume.
+
+Scope fixed before launch
+
+- Qwen3.5-2B, frozen NF4 decoder, FP32 vision/merger/LoRA/gates.
+- Seed42, same train10K/dev1K/final2K, resolution384, one epoch per condition.
+- P0 original, P1 naive, P2 fixed scalar, P3 learned scalar, P4 LSTM, common Vision LoRA.
+- Exactly1,250 updates/condition; original debug weights are not reused.
+- Train all five; the trainer evaluates dev1K after each completed epoch.
+- Evaluate frozen F0/F1/F2/F3 on dev; export development gate diagnostics.
+- Before final, verify all five completed the same budget, initial LoRA, sample
+  order and LoRA LR schedule. All settings and inputs must still match the lock.
+- Evaluate all nine conditions on final2K using the fixed protocol. No retuning
+  or method exclusion based on development/final performance occurs.
+- Compute paired image-bootstrap comparisons P4-P1, P4-P0, P4-P2 and P4-P3.
+- Update results.csv, results.json and REPORT.txt as results become available.
+
+The frozen references add evaluation work to the earlier five-condition ETA.
+The queue may take roughly a day and need not finish within an eight-hour night.
+Its configured hard bounds are36h overall per invocation and8h per stage.
+
+Safety and provenance
+
+One GPU job at a time. scripts/run_gqa_pilot.sh and the supervisor share
+artifacts/locks/qwen35_gpu0.lock. A second launcher fails instead of duplicating
+work. Child processes retain the lock if their supervisor unexpectedly exits.
+
+Before launch the protocol, source/config/data hashes and local snapshots are
+saved in the run's control/ directory. Bound files are checked every30seconds.
+Training and evaluation also perform their usual actual-image hash audits.
+Peak allocation is measured by the trainer; the supervisor records free GPU
+memory and utilization. Low disk (<5GiB), sustained GPU free memory <1GiB,
+timeouts, child failures or changed bound inputs stop the queue. Only the
+supervisor's own child process group is terminated; unrelated jobs are untouched.
+
+There are no blind retries, automatic LR/precision/resolution changes, data
+resampling, extra seeds, or package updates. Offline model loading is enforced.
+Loss/gradient failures are caught by the existing trainer. Successful model
+updates are checkpointed every250updates, retaining three numbered snapshots
+and latest/best. An interrupted run resumes the latest complete optimizer
+boundary; up to the unsaved interval can be replayed. No partial update is saved.
+
+Current status
+
+.venv/bin/python scripts/run_gqa_overnight.py --status
+
+Or inspect:
+artifacts/runs/gqa_pilot_seed42/control/status.json
+artifacts/runs/gqa_pilot_seed42/logs/supervisor.log
+artifacts/runs/gqa_pilot_seed42/logs/train_P0.log
+artifacts/runs/gqa_pilot_seed42/P0/training.jsonl
+
+The status file has a30-second heartbeat, active stage/child PID, training
+progress, resource readings and completed-stage artifact hashes. Per-stage
+commands and logs are retained. On error status becomes failed with the reason;
+on an intentional interrupt it becomes stopped. Finished queues become complete.
+
+Stop without deleting results
+
+tmux send-keys -t gqa_pilot_seed42 C-c
+
+The supervisor terminates its active child and retains existing checkpoints.
+Wait for the stopped/failed status and the GPU lock to be released before resuming.
+
+Resume the same fixed protocol
+
+.venv/bin/python scripts/run_gqa_overnight.py \
+  --final-evaluation --frozen-references --resume
+
+Run this in a new tmux session for detached execution. Existing completed stages
+are skipped only if their output hashes still match. A partial training stage
+passes its latest checkpoint to the existing strict resume implementation.
+Protocol/config/source/data changes are rejected. No automatic host-reboot
+restart is installed.
+
+Interpretation
+
+This is one seed of a small GQA pilot. Final-image confidence intervals are
+conditional on these checkpoints; they do not measure training-seed variance.
+The controls do not yet isolate capacity, LSTM memory or spatial Mamba effects.
+The generated report provides measurements and comparisons without declaring
+architectural novelty or guaranteed improvements.

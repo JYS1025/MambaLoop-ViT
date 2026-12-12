@@ -1,0 +1,67 @@
+{
+  "status": "complete",
+  "tests_passed": 39,
+  "lint": "passed",
+  "legacy_files_unchanged": [
+    "src/looped_vision/__init__.py",
+    "src/looped_vision/data.py",
+    "src/looped_vision/delta_execution.py",
+    "src/looped_vision/evaluation.py",
+    "src/looped_vision/experiment.py",
+    "src/looped_vision/frozen_nf4_cache.py",
+    "src/looped_vision/gates.py",
+    "src/looped_vision/gqa_data.py",
+    "src/looped_vision/hybrid_precision.py",
+    "src/looped_vision/layout.py",
+    "src/looped_vision/model_runtime.py",
+    "src/looped_vision/parallel_backward.py",
+    "src/looped_vision/qwen35.py",
+    "src/looped_vision/train_vqa.py",
+    "src/looped_vision/trainer.py",
+    "src/looped_vision/training.py",
+    "configs/gqa_naive_100k.json",
+    "configs/gqa_k1_100k.json"
+  ],
+  "real_model_preflight": {
+    "optimizer_updates": 2,
+    "trainable_parameters": 3145728,
+    "max_weight_abs_error": 1.4901161193847656e-08,
+    "variants": {
+      "native_k1": {
+        "max_feature_abs_error": 0.0002262592315673828,
+        "max_feature_relative_error": 1.2195946510473732e-05
+      },
+      "primary_12_19_k2": {
+        "max_feature_abs_error": 0.00010585784912109375,
+        "max_feature_relative_error": 7.301967343664728e-06
+      },
+      "late_16_19_k3": {
+        "max_feature_abs_error": 5.9604644775390625e-05,
+        "max_feature_relative_error": 8.088169124675915e-06
+      },
+      "current_12_15_k3": {
+        "max_feature_abs_error": 0.00014638900756835938,
+        "max_feature_relative_error": 1.1102474672952667e-05
+      },
+      "broad_10_22_k2": {
+        "max_feature_abs_error": 0.00011181831359863281,
+        "max_feature_relative_error": 1.2343654816504568e-05
+      }
+    },
+    "reload_loss_exact": true,
+    "reload_parameters_exact": true
+  },
+  "training_cli_smoke": {
+    "steps": [
+      1,
+      2,
+      3
+    ],
+    "samples_seen": 24,
+    "resumed_at_step": 2,
+    "final_step": 3,
+    "max_peak_reserved_gib": 5.638671875,
+    "source_identity_enforced": true,
+    "purpose": "Engineering check only, not a10K pilot or accuracy result"
+  }
+}

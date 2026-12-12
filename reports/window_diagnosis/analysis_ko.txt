@@ -1,0 +1,96 @@
+반복 구간의 위치·길이 진단
+작성일: 2026-11-11 UTC
+
+1. 판단
+
+반복 범위가 원인일 가능성을 위치, 길이, loop 횟수, LoRA 위치 결합으로 나누어 점검했다. 현재12–15가 큰 표현 경계를 가로지르는 구간이라는 증거는 없다. 그러나 구조적으로 일관된 구간이라는 것만으로 반복에 적합하거나 최적이라고 결론낼 수는 없다.
+같은4개 layer·K3의6개 coarse 위치에서 현재12–15의 초기 NLL 순위는5위였다. 범위를 바꾸어 초기 손상을 줄일 여지가 있다. 이 순위는 각 위치를 재학습한 뒤의 정확도 순위가 아니다.
+이번 실험은 원인 진단이다. 범위를 바꿔100K 재학습한 모델의 정확도는 아직 비교하지 않았다. 기존 final2K에는 새 개입을 하지 않았다.
+
+2. 실제 코드에서의 범위
+
+Qwen3.5-2B vision은24 blocks이다. start=12,stop=16은 zero-based inclusive12–15의4개 block이며 stop은 exclusive이다. E_pre는0–11, E_post는16–23이다. K3에서는 전체 block 실행 수가24+4*(3-1)=32이다.
+원본 block 객체와 공간 위치 metadata를 그대로 재사용한다. Qwen3.5의 이 vision 구현에는 Qwen2.5처럼 block별 window/full-attention index를 번갈아 선택하는 경로가 없으며 deepstack_visual_indexes도 비어 있다. 현재 구간이 attention 주기나 중간 feature 추출 경로를 잘못 절단한 증거는 발견하지 못했다.
+
+3. 자기 backbone의 표현 경계: label-free CKA
+
+Train에서 정답과 무관한 hash로 서로 다른 이미지128개를 선택했다. 이미지마다 동일한 최대128개 patch 위치를 모든 layer에서 추적했다. Pretrained, K1 SFT adapter, K3 SFT adapter의 native one-pass 경로를 각각 분석했다. K3 adapter의 native 경로는 구조 관찰용이며 그 모델의 실제 K3 inference를 뜻하지 않는다.
+정규 centered linear CKA와 Gram diagonal 영향을 보정하는 U-centered CKA를 모두 저장했다. Model은FP32이며 CKA 수치 계산만FP64이다. Self/scale/translation/orthogonal-transform invariance 검사도 통과했다. 공간 patch는 독립 표본이 아니므로 U-statistic의 통계적 불편성 자체를 주장하지 않는다.
+서로 다른 train 이미지 단위 bootstrap으로 요약한 주요 경계:
+  block9→10: mean=0.7669, CI95=[0.7135768075864992, 0.8196503658745743]
+  block22→23: mean=0.1608, CI95=[0.14556856536043197, 0.1757996713504129]
+
+같은4-layer 구간의 내부 output 유사도:
+  blocks0–3: CKA=0.9514, CI95=[0.9458139986986076, 0.9560959328751157]
+  blocks4–7: CKA=0.9863, CI95=[0.9843745754029398, 0.9881143906765631]
+  blocks8–11: CKA=0.7974, CI95=[0.7581729615715224, 0.8378329991989136]
+  blocks12–15: CKA=0.9688, CI95=[0.9637354861727462, 0.9732902869210153]
+  blocks16–19: CKA=0.9724, CI95=[0.9678092676307395, 0.9765872595284527]
+  blocks20–23: CKA=0.5208, CI95=[0.5181458857968481, 0.5236017922672725]
+현재12–15는9→10과22→23의 큰 경계 사이에 위치한다. 현재 구간 내부의 최소 adjacent CKA도0.9796이다. 위치 자체가 명백한 phase-crossing 오류라는 진단은 지지되지 않는다.
+반면8–11은9→10 경계를 포함하고20–23은22→23 경계를 포함한다. 모든4-layer window를 기능적으로 같다고 취급할 수 없다. 이 경계가 반드시 특정 semantic 기능을 의미한다고까지 해석하지 않는다.
+두 patch-level estimator 모두9→10과22→23을 가장 약한 두 adjacent link로 검출했다. 이미지별 token 평균을 사용한 image-pooled CKA에서는22→23만 큰 경계이며9→10은 두드러지지 않는다. 따라서9→10은 주로 patch 관계 geometry의 변화로 해석하며, 모든 metric에서 공통인 절대적 기능 경계로 주장하지 않는다. 현재12–15의 내부 불연속을 지지하지 않는다는 결론은 이 차이와 무관하게 유지된다.
+CKA는 표현 geometry 지표이다. 스케일/직교 변환에 둔감하므로 입력 좌표계가 반복 block에 적합한지, 정답 정보가 좋아지는지 보장하지 않는다. 작은 shared image set의 그림만으로 최적 구간을 정하지 않는다.
+CKA 출처: https://proceedings.mlr.press/v97/kornblith19a.html
+
+4. 위치·길이를 바꾼 task-loss 개입
+
+Dev1K에서 정답과 무관한 고정 hash로256 QA(246 images)를 선택했다. 모든 조건에 같은 CPU image encoding을 재사용했다. 가중치는 pretrained로 고정했고 LoRA B가 모두0임을 확인했다. 따라서 학습된 LoRA의 위치 변경 또는 반복 적용 횟수 변화로 인한 효과를 제거한 초기 삽입 실험이다. Optimizer는 사용하지 않았다.
+  native                blocks=12–15, K=1, executions=24, NLL=0.7178, delta_vs_current=-0.5726, CI95=[-0.6664868144759223, -0.48567590317769904]
+  early0_3              blocks=0–3, K=3, executions=32, NLL=2.1829, delta_vs_current=+0.8924, CI95=[0.7636237636257903, 1.021990273224219]
+  early4_7              blocks=4–7, K=3, executions=32, NLL=1.0623, delta_vs_current=-0.2282, CI95=[-0.3321965101673587, -0.1281606893618748]
+  mid8_11               blocks=8–11, K=3, executions=32, NLL=1.1610, delta_vs_current=-0.1295, CI95=[-0.22652830800780538, -0.03861551282917129]
+  current12_15          blocks=12–15, K=3, executions=32, NLL=1.2905, delta_vs_current=+0.0000, CI95=[0.0, 0.0]
+  late16_19             blocks=16–19, K=3, executions=32, NLL=0.9542, delta_vs_current=-0.3362, CI95=[-0.42307120256343866, -0.25743196501835186]
+  tail20_23             blocks=20–23, K=3, executions=32, NLL=1.2425, delta_vs_current=-0.0479, CI95=[-0.14227164838280532, 0.0439241430198221]
+  shift10_13            blocks=10–13, K=3, executions=32, NLL=1.0977, delta_vs_current=-0.1928, CI95=[-0.273731493333141, -0.11340264875709978]
+  wide8_15              blocks=8–15, K=2, executions=32, NLL=0.9734, delta_vs_current=-0.3171, CI95=[-0.38698140677603077, -0.25336028657575377]
+  wide12_19             blocks=12–19, K=2, executions=32, NLL=0.9794, delta_vs_current=-0.3111, CI95=[-0.3932179644063557, -0.23551192363618115]
+  paper_like10_22       blocks=10–22, K=2, executions=37, NLL=0.8576, delta_vs_current=-0.4329, CI95=[-0.5277627400934924, -0.3507467129024423]
+  current12_15_K2       blocks=12–15, K=2, executions=28, NLL=1.1420, delta_vs_current=-0.1484, CI95=[-0.20976502232371863, -0.0939784603954849]
+  wide12_19_K3          blocks=12–19, K=3, executions=40, NLL=1.8026, delta_vs_current=+0.5121, CI95=[0.40412060216480994, 0.6177260474465527]
+NLL은 answer+EOS의 teacher-forced loss이며 정확도가 아니다. CI는 평가 이미지 단위2,000회 paired bootstrap, seed42이다. Train seed 불확실성 및 다중 비교 선택 효과는 포함하지 않는 탐색적 결과이다.
+
+5. 비교에서 분리해야 하는 것
+
+같은길이4·K3의6개 위치는 모두32회 backbone block 실행이다. 이 비교는 pretrained 모델에서 반복 위치를 바꾸는 영향을 본다. 정확한 전체 FLOPs 동일성을 주장하는 대신 실제 block 실행 수와 측정 시간을 기록했다.
+길이4/K3와 길이8/K2는 모두32회 실행으로, 추가 실행 예산이8개로 같다. 다만 K도 달라지므로 순수 length-only ablation은 아니다. 길이4/8 × K2/3의 작은 grid를 추가해 양쪽 변화를 확인했다.
+연산 순서도 달라진다. A=blocks12–15, B=blocks16–19라 두면 현재4-layer/K3는 A→A→A→B, 8-layer12–19/K2는 A→B→A→B이다. 둘 다 이 구간에서16개 block을 실행하지만 같은 사전학습 변환을 어떤 순서로 재사용하는지가 다르다.
+논문과 비슷한10–22는13개 block이다. K2에서도37회 실행이고 K3라면50회 실행이다. 현재4개/K3의32회와 단순히 비교하면 계산량 차이가 섞인다.
+학습 전 손상이 적은 window는 초기 적응 부담을 줄일 후보이다. 가장 덜 손상된 window가 학습 후 가장 좋은 refinement를 제공한다는 보장은 없다. 초기 표현 보존과 task-driven 개선은 구분해야 한다.
+
+현재12–15에 대한 같은dev16 vision-only 동역학 검사:
+  pretrained: ||delta3||/||delta2||=1.675, RMS3/RMS1=1.597, relative updates=[0.5607837993499812, 0.43077770187980485, 0.5830194536798264]
+  k1_sft: ||delta3||/||delta2||=1.287, RMS3/RMS1=1.523, relative updates=[0.6186734357895959, 0.417007307329345, 0.44135779698783417]
+  k3_sft: ||delta3||/||delta2||=0.863, RMS3/RMS1=1.353, relative updates=[0.5381204127537229, 0.3220794494903413, 0.23630309715682124]
+이 ratio는2→3번째 pass의 제안 변화 크기와 state 크기를 요약한 것이며 정확도 또는 수렴의 증명이 아니다. 학습 전/학습 후를 구분해 해석한다. 더 큰 norm 변화가 언제나 더 큰 task loss를 의미하지도 않는다. 같은16개에서 late16–19의 RMS3/RMS1은1.854로 current12–15의1.597보다 컸지만 frozen NLL은 더 낮았다.
+
+6. LoopLook과의 정확한 차이
+
+LoopLook은 centered linear CKA로 후보를 찾은 뒤 downstream window sweep으로 선택한다. Qwen3-VL-4B의 선택 구간은10–22(13 layers)이고, 보고된 표현 구간은0–9/10–22/23이다. Qwen3.5 결과를 보고한 것은 아니다.
+Qwen2.5-VL-3B의 Table6은 같은14-layer 길이에서17–30의3개 benchmark 평균68.5,14–27의63.2,0–13의67.2,3–16의67.8을 보고한다. 범위에 따른 민감성의 근거이지만 GQA 정확도나 우리 모델의 변화량으로 옮길 수 없다. 질문 조건화·modulation·융합을 유지한 논문의 결과와 frozen naive 삽입 실험도 다르다.
+출처: https://arxiv.org/html/2610.30824v1 (Table6, AppendixA)
+우리12–15는 논문의 Qwen3-VL 구간 안에 들어간다. 따라서 단순히 중간이어서 위치가 틀렸다고 말할 근거는 없고, 짧은 부분 변환을 여러 번 재사용하는 방식의 적합성을 따로 검증해야 한다.
+
+7. 현재 code의 중요한 결합: window와 LoRA targets
+
+model_runtime.py는 같은 config start/stop을 inject_shared_vision_lora와 LoopSpec 모두에 전달한다. 따라서 현재 코드에서 범위를 옮겨 새로 학습하면 반복 위치와 LoRA 위치가 동시에 바뀐다. 범위를 늘리면 파라미터 수도 늘어난다.
+현재 attention-only LoRA의 parameter 수는 L*r*((D+3D)+(D+D))=6*L*r*D이다. D1024,r8에서 길이4/8/13은 각각196,608 /393,216 /638,976개이다.
+현재 K1 대조군의 LoRA는12–15에 있다. 새로운 window의 K3만 재학습해서 그 K1 점수와 비교하면 loop 위치 효과와 SFT 위치 효과가 섞인다. 학습된 기존 K3 checkpoint의 window만 옮겨 성능을 재는 것도, 해당 window로 학습한 모델의 비교를 대신하지 못한다.
+기존12–15 K1/K3의 비교 자체는 LoRA 범위가 같아 유효하다. 이 결합은 앞으로 window를 바꾸는 대조 실험을 설계할 때 분리해야 할 요소이다.
+
+8. 필요한 다음 통제 실험
+
+우선 LoRA target을 window와 분리해 고정하는 편이 명확하다. 예를 들어 전체24개 block attention+MLP r8은3,145,728개로 고정하고, loop start/stop만 바꾼다. 직전 memory preflight에서 현재 구간 K3의 이 구성은 peak reserved10.68GiB였지만 다른 길이 조건은 다시 측정한다.
+공통 K1, 현재12–15/K3, 초기 안정성과 CKA로 고른 다른4-layer/K3 후보, 길이8/K2를 작은 동일 학습 예산으로 비교한다. 같은 decoder precision, 데이터 순서, optimizer budget, checkpoint 선택 절차를 유지한다. 유망한 조건만100K 및 새로운 확인용 holdout·추가 seed로 확장한다.
+기존 shared-only LoRA 방식을 유지한다면 각 window마다 LoRA 범위가 같은 K1/K3 pair를 새로 학습해 loop로 얻는 증분을 비교해야 한다. 범위를 바꾼 K3의 절대 점수만으로 원인을 단정하지 않는다.
+
+9. 재현·무결성
+
+  PYTHONPATH=src .venv/bin/python scripts/diagnose_loop_windows.py
+  PYTHONPATH=src .venv/bin/python scripts/trace_window_dynamics.py
+  artifacts/analysis_env/bin/python scripts/report_loop_windows.py
+
+Results: results.json, summary.json, layer_geometry_*.npz.
+Figures: layer_cka.png/pdf, window_sweep.png/pdf.
+기존 source/config/checkpoint는 수정하지 않았다. 모든 intervention 뒤 parameter hash가 동일함을 검증했다. 기존 checkpoint 파일 hash도 검사한다. GPU 작업은 공통 exclusive lock을 사용했다.

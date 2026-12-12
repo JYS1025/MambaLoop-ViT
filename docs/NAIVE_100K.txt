@@ -1,0 +1,77 @@
+Naive GQA 100K execution
+
+Configuration: configs/gqa_naive_100k.json
+Queue: scripts/run_naive_100k.py
+Run directory: artifacts/runs/gqa_naive_100k_seed42
+
+The run uses Qwen3.5-2B, K=3 over shared vision blocks [12,16), fresh seed42
+rank8/alpha16 vision LoRA, one GQA balanced epoch, 100,000 question-answer
+examples, microbatch one and accumulation eight: 12,500 optimizer updates.
+The pilot's trained adapter is used only in numerical diagnostics. Its weights
+are never used to initialize the main 100K experiment.
+
+Precision is unchanged: vision/merger/LoRA FP32, TF32 disabled, frozen decoder
+NF4 with BF16 compute. The optional FLA and causal-conv1d packages must not be
+visible in the production environment. Their experimental isolated directory
+must not be added to PYTHONPATH.
+
+Selected execution: activation checkpointing off, two independent microbatch-one
+graphs on separate CUDA streams, gradients summed in the original sample order.
+The optimizer waits for the complete accumulation window. Position IDs are
+computed independently for each example to avoid the mutable rope_deltas cache.
+All stochastic dropout must be disabled. An initial gradient-only warm-up safely
+initializes PyTorch's lazy CUDA libraries without changing weights or .grad.
+The original model's per-question mean answer/EOS loss is preserved.
+
+Execution stages:
+1. Complete managed --fetch-data preparation, or wait for an external --data-pid.
+   Existing images are reused after CRC checks; downloads are atomic and checked
+   by CRC/SHA/PIL. There is never a second concurrent downloader.
+2. Audit train/dev/final identity and image bytes. Fully decode every image.
+   Encode every train/dev QA to validate token budgets and collect shape profiles.
+3. Exclusively lock the GPU. Repeat numerical checks on the new largest inputs.
+4. Train the first 128 updates / 1,024 examples and check memory/cursor.
+5. Resume the same optimizer/scheduler/RNG/sample cursor to the full 100K budget.
+6. Evaluate the dev-selected best checkpoint on the recorded final manifest.
+
+The first 1,024 examples count toward the 100K budget; they are not replayed as
+extra optimizer updates. Checkpoints are saved every 125 updates. At 10K/30K/
+50K/100K examples, full dev accuracy is recorded and a permanent milestone
+checkpoint is retained. Interim loss evaluations run every 1,250 updates.
+
+The final set is the existing pilot GQA test-dev 2K subset. Its reuse is recorded
+as descriptive evaluation. It is not used for checkpoint selection or tuning,
+and it is not a fresh confirmatory benchmark after seeing the pilot results.
+GQA 100K matches the reference's example/update count, not its Visual CoT task.
+
+Status:
+  .venv/bin/python scripts/run_naive_100k.py --status
+  cat artifacts/runs/gqa_naive_100k_seed42/control/status.json
+
+Logs and commands:
+  artifacts/runs/gqa_naive_100k_seed42/logs/
+  artifacts/runs/gqa_naive_100k_seed42/control/*.command.json
+  artifacts/naive_100k_optimization/data_preparation.log
+
+The queue records its supervisor and child PIDs. Sending SIGTERM to the
+supervisor stops its current managed child process group, including the managed
+downloader. In external --data-pid mode, stop that separate PID too if download
+cancellation is intended.
+
+After inspecting and resolving a failure, explicitly resume with:
+  .venv/bin/python scripts/run_naive_100k.py --resume
+If preparation is still incomplete, supply the active downloader's --data-pid.
+Completed artifacts and frozen source/config/data hashes must still match.
+
+Safety: 80% CUDA allocator cap (16GiB), stop on OOM/nonfinite gradient/missing
+gradient/frozen parameter gradient, disk free below 5GiB, low GPU free memory,
+source/input changes, failed numerical validation, child failure or timeout.
+There are no automatic precision/LR/batch/kernel changes and no blind retries.
+The stage budget is 30 hours and the absolute overall deadline is 40 hours.
+Resuming the supervisor preserves the original absolute deadline.
+
+The original pre-optimization code is archived under:
+  artifacts/naive_100k_optimization/pre_optimization_source.tar.gz
+Old pilot checkpoints retain their original code identity; use that archived
+source/environment to reproduce their original strict evaluation CLI behavior.
+New source does not silently bypass their checkpoint identity checks.

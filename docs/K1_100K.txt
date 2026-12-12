@@ -1,0 +1,65 @@
+Queued matched-budget K1 control
+
+Controller: scripts/run_k1_100k.py
+Config: configs/gqa_k1_100k.json
+Run: artifacts/runs/gqa_k1_100k_seed42
+Source workspace: artifacts/workspaces/gqa_k1_100k_seed42
+Predecessor: artifacts/runs/gqa_naive_100k_seed42
+
+P0 is the original K=1 vision encoder with the SAME rank8/alpha16 LoRA in blocks
+[12,16), the same 196,608 trainable parameters, seed42 initialization, GQA 100K
+question IDs/order, effective batch8, 12,500 updates, LR schedule and precision.
+Vision/merger/LoRA stay FP32, TF32 off; the frozen decoder stays NF4/BF16.
+The only intended experimental change is P1 K=3 -> P0 K=1.
+
+The queued source is isolated because the active Naive run binds its source
+hashes. The snapshot changes only the runtime permission guard to admit P0 to
+the two-stream execution path. It does not change the vision formulation,
+loss, optimizer, precision, preprocessing, or checkpoint identity checks.
+The shared virtual environment, pretrained weights and dataset are unchanged.
+
+The controller waits without allocating the GPU. It requires successful Naive
+training AND its final evaluation, verifies completed artifacts, then acquires
+the exclusive GPU lock. A separate queue lock prevents duplicate controllers.
+A failed/stopped predecessor stops this queue; it does not start training early.
+
+After the dependency completes:
+1. Audit identical configs and actual train/dev/final image bytes/fingerprints.
+   Reuse the existing validated shape profiles, with matching preprocessing code.
+2. Verify exact serial/two-stream loss, gradient, parameters across 16 P0 updates
+   and identical development decoding/NLL. No final accuracy is inspected.
+3. Verify identical pretrained revision, LoRA initial hash/scope and precision.
+4. Run an actual P0 continuous versus interrupted/resumed training check.
+5. Start fresh pretrained P0+LoRA; train 1,024 examples, inspect cursor/memory,
+   then resume that SAME run to 100K. No trained Naive adapter is reused.
+6. Check both 100K histories have identical sample order, learning rates and
+   optimizer-update counts. Save dev-selected checkpoint steps for transparency.
+7. Evaluate on the same GQA test-dev 2K and save a paired image bootstrap of
+   Naive minus K1. Existing final-set reuse is recorded as descriptive evaluation.
+
+Dev accuracy and permanent checkpoints use the same 10K/30K/50K/100K milestones.
+The best checkpoint is chosen by dev only, under the same predeclared policy.
+Same samples/updates imply different compute amounts for K=1 and K=3; report
+actual runtime/memory rather than calling the two methods FLOPs-matched.
+
+Status (works without setting PYTHONPATH):
+  .venv/bin/python scripts/run_k1_100k.py --status
+
+Resume the existing frozen queue only after inspecting/resolving a failure:
+  PYTHONPATH=artifacts/workspaces/gqa_k1_100k_seed42/src \
+    .venv/bin/python scripts/run_k1_100k.py --resume
+
+Send SIGTERM to the supervisor PID in control/status.json to stop this queue
+and its managed child. This never signals the separate Naive supervisor.
+
+Safety: 16GiB allocator cap, numerical/gradient/parameter/memory gates,
+atomic checkpoints, source/config/data hashes, exclusive GPU lock, stop on
+dependency failure or child failure. No automatic precision/LR/batch/kernel
+changes and no blind retries. Absolute deadline 40 hours including waiting;
+each training stage is bounded at 30 hours. Resume preserves the deadline.
+
+To reproduce source preparation in a fresh directory:
+  .venv/bin/python scripts/prepare_k1_workspace.py --workspace NEW_WORKSPACE
+This requires the original source to match the recorded Naive source hashes.
+It refuses to overwrite an existing snapshot. Helper implementations are
+versioned under scripts/k1_control/. The run archives its actual source/config.

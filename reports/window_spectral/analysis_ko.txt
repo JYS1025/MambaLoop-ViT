@@ -1,0 +1,204 @@
+Vision Encoder 반복 구간 선정과 pretrained SVD 초기화
+작성일: 2026-11-11 UTC
+
+권고
+
+Qwen3.5-2B에서는 중후반의 연속 구간 10–22를 유망한 탐색 영역으로 보고,
+첫 학습 후보는 blocks 12–19, K=2로 둔다. 모든 번호는 zero-based inclusive다.
+이것은 구조·계산 예산을 함께 고려한 실험 우선순위이며, 최적 구간의 확인 결과가 아니다.
+
+  E_pre: 0–11 → F_shared: [12–19] × 2 → E_post: 20–23 → original merger
+
+같은 block 실행 예산에서 16–19/K=3을 반드시 비교한다. 현재 12–15/K=3은
+비교 기준으로 유지하고, 논문과 가까운 넓은 구간 10–22/K=2도 후보로 둔다.
+최종 성능을 우선할 때 넓은 구간을 배제할 근거는 없으므로, 이 후보도 함께 준비했다.
+
+1. Vision Encoder라는 점이 구간 선택에 주는 제약
+
+이 모델의 vision tower는 24 blocks, hidden size 1024이며, 마지막 merger는
+공간적으로 이웃한 visual tokens를 묶어 language 입력 차원으로 변환한다.
+LLM의 중간 reasoning block을 반복하는 것과 달리, 출력은 고정된 merger와
+frozen language backbone이 해석할 수 있는 visual token 분포를 유지해야 한다.
+위치 정보, token 순서, patch geometry를 보존하며 Transformer group만 반복한다.
+Merger 또는 patch embedding을 loop에 포함하지 않는다.
+
+현재 naive vision loop는 image-only 연산이다. 질문 q는 encoder gate나 block에
+주입되지 않고 LLM에서 함께 처리된다. 따라서 반복을 늘린다는 이유만으로
+질문에 맞춘 시각적 추론이 생긴다고 가정하지 않는다. LoopLook의 질문 조건화
+모듈과 우리의 naive 변환 사이에는 이 중요한 차이가 있다.
+
+단순히 '초기층=local, 중간층=reasoning, 마지막층=output'으로 단정하면 부정확하다.
+Raghu et al.은 ViT가 초기층부터 global 정보를 통합하고 residual 경로가
+특징을 깊은 층까지 전달함을 보였다. 높은 CKA가 곧 유용한 반복 연산을 뜻하지 않는다.
+출처: Do Vision Transformers See Like Convolutional Neural Networks?, NeurIPS 2021
+https://papers.nips.cc/paper_files/paper/2021/hash/652cf38361a209088302ba2b8b7f51e0-Abstract.html
+
+따라서 구간의 역할은 자신의 backbone에서 측정해야 한다. 우리 데이터에서는
+patch-level CKA의 큰 경계가 9→10, 22→23에서 관찰됐다. 12–19와 16–19는
+그 사이에 있고 마지막 23번 block은 한 번만 실행한다. 20–23을 post 구간으로
+남기는 선택은 최종 정렬 변환을 위한 여유를 두려는 가설이지, 네 층이 반드시
+필요하다는 실증 결과는 아니다. Image-pooled CKA에서는 9→10 경계가 약하므로
+이를 모든 metric에서 공통인 기능 경계로 해석하지 않는다.
+
+2. 기존 연구에서 직접 지지되는 것과 이식할 수 없는 것
+
+LoopLook: 가장 가까운 VLM vision-loop 비교다. Qwen2.5-VL-3B의 같은 길이
+14-layer window 실험에서 middle-late 17–30은 평균 68.5, early-mid는 67.8,
+early는 67.2, cross-block은 63.2였다(Table 6). Qwen3-VL-4B의 선택 구간은
+10–22이다(Appendix A). Middle-late의 coherent group을 검토할 근거이지만,
+질문 조건화·modulation·adaptive fusion이 있는 모델의 결과다. Qwen3.5-2B의
+naive loop에도 같은 최적 구간 또는 성능 차이가 적용된다는 증거는 아니다.
+https://arxiv.org/html/2610.30824v1
+
+Vision-MoR: spatial router와 middle-cycle parameter sharing으로 visual recursion을
+구성한다. 공간 구조와 routing을 함께 고려한다는 점은 우리 gate 연구와 관련된다.
+그러나 분류·검출용 vision backbone의 설계이며, pretrained Qwen VLM의 특정
+loop 구간을 정하는 직접적인 근거로 쓸 수 없다.
+https://ojs.aaai.org/index.php/AAAI/article/view/42471
+
+LoopUS: representation dynamics로 encoder/recurrent/decoder를 나누고 selective
+gate로 drift를 제어한다. 마지막 출력 변환을 반복에서 분리하고 shared group을
+일관된 latent workspace로 쓰려는 근거다. Text-only LLM의 vocabulary decoding
+phase를 vision tower의 동일 번호에 대응시키지는 않는다.
+https://arxiv.org/html/2605.11011v1
+
+Retrofitted Recurrence: pretrained 초기화 모델이 더 높은 초반 loss에서 출발해도
+더 낮은 후반 loss와 더 높은 accuracy에 도달한다(Figure 2). There Is No Free Loop는
+학습 전 PPL 탐색의 한계 및 탐색 구간의 우위가 학습 후 약해지는 사례를 보고한다.
+따라서 초기 NLL 순위를 최종 학습 성능의 순위로 바꾸어 해석하지 않는다.
+https://arxiv.org/html/2511.07384
+https://arxiv.org/html/2610.42030 (2026-10 프리프린트, Appendix D.3/E)
+
+3. 우리의 동결 모델 측정치와 구간 우선순위
+
+같은 hash-selected dev256 QA/246 images에서 측정한 answer+EOS NLL이다.
+아래 후보들은 새로 학습한 모델의 정확도 비교가 아니다.
+
+구성                    전체 block 실행 수    초기 NLL    역할
+원래 K1                 24                    0.7178      원래 함수 기준
+12–15/K3                32                    1.2905      기존 구간 비교군
+16–19/K3                32                    0.9542      같은 4-layer/K3 위치 비교
+12–19/K2                32                    0.9794      우선 학습 후보
+10–22/K2                37                    0.8576      넓은 coherent 구간 후보
+12–19/K3                40                    1.8026      초기에는 확대하지 않음
+
+12–19/K2와 16–19/K3의 초기 NLL 차이는 +0.02518이며, 이미지 단위 paired
+bootstrap CI95=[-0.01444, +0.06364]로 이 작은 차이의 우위는 분명하지 않다.
+모든 naive 후보는 학습 전 원래 K1보다 NLL이 높다.
+한편 현재12–15의 학습된 K3에서는 ||delta3||/||delta2||가 동결 모델1.675에서
+0.863으로 감소했다. 기존 구간에서도 적응과 안정화가 발생했다. 구간이 명백히
+잘못됐거나 반복 동역학이 계속 발산한 것으로 단정할 수는 없다.
+
+12–19/K2를 먼저 시험하는 이유:
+  - 관찰된 coherent phase 안에 있으며, 초기/최종의 강한 경계를 가로지르지 않는다.
+  - 8-layer 변환을 두 번 실행하여 4-layer 일부만 세 번 실행하는 경우와 비교한다.
+    A=12–15, B=16–19일 때 현재 A→A→A→B와 후보 A→B→A→B는 연산 순서가 다르다.
+    더 긴 기능 단위를 반복할 가능성이 있으나 이것은 검증할 가설이다.
+  - 피드백 횟수가 한 번인 K2부터 시작하고, 뒤쪽 20–23을 남긴다.
+    K2가 항상 K3보다 좋다는 주장은 아니다.
+  - 현재 구성과 같은 32회 block 실행으로 위치·범위 선택을 먼저 비교할 수 있다.
+    동일 wall-clock 또는 정확한 전체 FLOPs 일치를 측정 없이 주장하지 않는다.
+
+16–19/K3는 가장 중요한 동급 예산 비교군이다. 더 늦은 같은 길이 구간이 좋다면
+현재 결과가 단순히 반복 위치에 민감했을 가능성을 확인할 수 있다.
+
+10–22/K2는 LoopLook의 인접 backbone에서 선택한 전체 phase와 가깝고 우리 초기
+NLL도 가장 낮다. 다만 초기 NLL로 선정하지 않으며, 37회 실행으로 32회보다
+15.6% 많고 post block은 23 하나다. 구조적 근거가 있는 유망한 추가 후보다.
+
+내부 coherence가 가장 큰 구간만 고르지 않는다. 예를 들어 4–7은 CKA가 0.986으로
+높지만, 반복이 더 유용한 feature refinement를 제공하는지는 별개다.
+또한 구간이 길면 pairwise CKA 평균이 낮아질 수 있어 길이가 다른 평균을
+그대로 우열 기준으로 삼지 않는다. Gate 안정화와 학습 결과를 함께 확인해야 한다.
+
+원자료: reports/window_diagnosis/results.json, summary.json, trained_dynamics.json
+이 결과의 CI는 평가 이미지 불확실성만 반영하며 학습 seed 변동이나 다중 선택을
+보정한 확인 실험의 CI가 아니다. 기존 final2K를 구간 선택에 새로 사용하지 않았다.
+
+4. SVD 초기화: RRT의 방법을 그대로 붙일 수 없는 이유
+
+Relaxed Recursive Transformers(RRT)는 원래 서로 다른 layer를 공유 weight로
+대체하고, 각 layer와 공유 weight 사이의 차이를 loop별 LoRA로 근사한다.
+우리 구조는 원래 F의 가중치를 유지한 채 동일한 F를 추가로 실행한다. 서로 다른
+layer를 평균낸 shared weight가 없으므로 복원할 W_layer - W_shared가 없다.
+이를 그대로 적용하면 차이가 0이거나, 반복마다 다른 adapter를 두는 구조 변경이 된다.
+
+따라서 'RRT SVD의 재현'이라고 부르지 않고, 공식 PEFT의 PiSSA 초기화를
+새 naive-loop 실험의 기본값으로 채택했다. RRT는 SVD가 rank와 초기화 방식에
+따라 오히려 악화될 수 있음도 보고한다. 효과를 보장하는 일반 규칙이 아니다.
+RRT는 shared base weight도 학습하지만 우리는 frozen residual을 유지한다.
+논문의 큰 LoRA rank와 우리의 r8도 다르므로 보고된 성능 향상을 수치로 이식하지 않는다.
+https://arxiv.org/html/2410.20672 (Sections 2.3, 3.5, Appendix G)
+
+PiSSA: W=UΣV^T, s=alpha/r에 대하여
+  B0 = U_r sqrt(Σ_r/s)
+  A0 = sqrt(Σ_r/s) V_r^T
+  W_res = W - s B0 A0
+  W_eff(0) = W_res + s B0 A0 = W
+학습 후에는 W_eff = W + s(BA - B0A0)이다.
+
+주요 singular 방향을 trainable A/B로 옮기고 나머지를 frozen residual로 둔다.
+단순히 rank-r 행렬로 W 전체를 교체하지 않으므로 버린 성분 때문에 초기 함수를
+손상시키는 방식이 아니다. Low-rank 학습 좌표가 달라지는 것이 핵심이다.
+기존 zero-B LoRA도 초기에는 W를 보존했다. PiSSA는 기존 naive-loop의 초기
+NLL 하락을 복구하지 않으며, 100K 후 성능 개선은 별도로 검증해야 한다.
+https://papers.nips.cc/paper_files/paper/2024/hash/db36f4d603cc9e3a2a5e10b93e6428f2-Abstract-Conference.html
+https://github.com/MuLabPKU/PiSSA
+
+5. 구현과 통제
+
+기존 src/, 완료된 configs/ 및 checkpoint는 변경하지 않았다.
+확장 구현은 experiments/window_spectral/에 격리했다.
+
+  adapters.py: official PEFT init_lora_weights='pissa', full nonrandomized SVD
+  config.py/runtime.py: loop 범위와 LoRA 범위를 분리, FP32 vision + frozen NF4 decoder
+  cli.py: deterministic train subset, 기존 optimizer/checkpoint/evaluation 경로 재사용
+  preflight.py: 실제 모델 출력/gradient/update/residual/재로드 검사
+  configs/: K1, 12–19/K2, 16–19/K3, 기존 12–15/K3, 넓은 10–22/K2
+            및 K1/12–19-K2의 zero-B LoRA 대조군
+
+새 조건은 모두 전체24 blocks의 attn.qkv, attn.proj, mlp.linear_fc1/fc2에
+r8/alpha16/dropout0을 적용한다. Trainable은 3,145,728개, 96개 linear의 A/B이다.
+Merger/LLM/base residual은 frozen이다. 같은 full-vision scope를 써서 window를
+옮길 때 LoRA 위치와 파라미터 수가 함께 바뀌는 기존 결합을 제거했다.
+이 확대 자체의 효과와 PiSSA 효과를 구분하려고 zero 초기화 대조군도 준비했다.
+새 K3를 과거 shared-attention-only K1과 비교해 개선 원인을 주장하지 않는다.
+
+10K pilot은 기존100K train의 정답과 무관한 hash로 동일하게 고른다.
+Dev는 기존 dev1K를 사용하며 parent100K 전체와 이미지/질문/content 분리를 검사한다.
+같은 데이터 순서, LR schedule, seed, resolution, dtype을 적용한다.
+10K 학습 결과가 100K 순위까지 보장하지 않으므로 우세 조건은 100K 및 추가 seed와
+새 확인용 holdout으로 보강한다.
+향후 Mamba/MLP/LSTM gate의 효과는 선택한 동일 window·K에서 비교한다.
+8-layer/K2와4-layer/K3는 gate를 호출하는 횟수도 달라지므로 gate 구조의 순수한
+효과를 이 둘의 절대 성능 차이로 판단하지 않는다.
+
+PiSSA의 frozen residual은 원래 W와 다르다. 초기 A0/B0를 13MB artifact로 보관하고
+재로드 시 같은 residual을 재구성한 뒤 학습된 A/B를 올린다. 원래 pretrained 파일은
+수정하지 않는다. Artifact checksum, 원래 weight checksum, residual checksum을 검증한다.
+PiSSA adapter를 비활성화한 출력은 원래 모델 baseline이 아니므로 비교에 쓰지 않는다.
+
+6. 검증 결과
+
+관련 unit/integration tests: 39 passed.
+실제 Qwen3.5-2B preflight: complete, optimizer 2 updates.
+96 linears의 초기 effective weight 최대 absolute error: 1.49e-8.
+실제 train 이미지2개에서 K1 및4개 loop 구성의 merger 출력이 FP32 tolerance 내 보존됨.
+K1 merger 출력 최대 absolute error 2.26e-4, relative error 최대1.22e-5.
+여러 FP32 연산 순서가 달라 bitwise equivalence를 주장하지 않는다.
+192개 A/B factor 모두 task gradient가 finite/nonzero였고 update가 실제 발생했다.
+Frozen residual은 update 전후 동일했다. 새 모델에서 초기 artifact와 학습 checkpoint를
+재로드한 뒤 파라미터 hash와 task loss가 정확히 일치했다.
+이2개 train 입력의 peak reserved는5.13GiB였다. 최장 입력 또는 장기 학습의 peak를
+보증하는 수치는 아니며, 이전 worst-input full-scope 검사와 구분한다.
+
+아직 새로운 window/SVD 초기화 조건의 benchmark accuracy는 측정하지 않았다.
+두 update의 loss는 서로 다른 train example에 대한 것이므로 학습 효과의 비교 자료가 아니다.
+Raw evidence: reports/window_spectral/preflight.json, preflight.log
+초기 artifact: artifacts/window_spectral/pissa_full_vision_r8_a16_fp32.pt
+
+본 학습 CLI 연동도 별도로 확인했다. 실제10K 설정을 사용하되 step2에서 중단하고
+동일 checkpoint로 재개하여 step3에서 다시 중단했다. 총24개의 서로 다른 train QA를
+소비했고 data cursor/optimizer/RNG/initialization identity 복원이 정상 동작했다.
+이 검사에서 peak reserved는 최대5.64GiB였다. 10K pilot이나 benchmark 평가는 아니다.
+Raw evidence: pipeline_smoke.log, pipeline_resume.log, implementation_validation.json

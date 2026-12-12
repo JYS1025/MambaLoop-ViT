@@ -1,0 +1,16 @@
+{
+  "transformers": {
+    "repository": "https://github.com/huggingface/transformers.git",
+    "ref": "v5.22.1",
+    "commit": "446a570e62b04a89ea001604ada7366baac2ea67",
+    "version": "5.22.1",
+    "directory": "third_party/transformers",
+    "license": "Apache-2.0"
+  },
+  "checkpoint": {
+    "repository": "Qwen/Qwen3.5-2B",
+    "revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+    "directory": "artifacts/checkpoints/Qwen3.5-2B"
+  }
+}
+

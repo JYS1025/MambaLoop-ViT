@@ -1,0 +1,98 @@
+{
+  "contrasts_vs_k3_native": {
+    "k1_native": {
+      "difference_a_minus_b": -0.02659198216427103,
+      "ci95": [
+        -0.044357938826051456,
+        -0.009885419271611023
+      ],
+      "note": "Exploratory paired image bootstrap; conditional on checkpoints, not seed variance or accuracy"
+    },
+    "k3_native": {
+      "difference_a_minus_b": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "note": "Exploratory paired image bootstrap; conditional on checkpoints, not seed variance or accuracy"
+    },
+    "k3_one_third_all": {
+      "difference_a_minus_b": 0.2676348292331095,
+      "ci95": [
+        0.2378537313678346,
+        0.2993152931583528
+      ],
+      "note": "Exploratory paired image bootstrap; conditional on checkpoints, not seed variance or accuracy"
+    },
+    "k3_first_pass_only": {
+      "difference_a_minus_b": 0.2960800348643097,
+      "ci95": [
+        0.2622823745265499,
+        0.3308440606146327
+      ],
+      "note": "Exploratory paired image bootstrap; conditional on checkpoints, not seed variance or accuracy"
+    },
+    "k3_extra_passes_only": {
+      "difference_a_minus_b": 0.04890478985852678,
+      "ci95": [
+        0.0347058375241965,
+        0.06387312204506689
+      ],
+      "note": "Exploratory paired image bootstrap; conditional on checkpoints, not seed variance or accuracy"
+    }
+  },
+  "gradient_probes": {
+    "k1": {
+      "questions": 8,
+      "gradient_reconstruction_max_abs_error": 3.5762786865234375e-07,
+      "tangent_energy_mean": 0.117160530295223,
+      "tangent_energy_weighted": 0.12965697751317826,
+      "all_gradients_nonzero": true
+    },
+    "k3": {
+      "questions": 8,
+      "gradient_reconstruction_max_abs_error": 3.5762786865234375e-07,
+      "tangent_energy_mean": 0.10675783301121555,
+      "tangent_energy_weighted": 0.09789185301949974,
+      "all_gradients_nonzero": true
+    }
+  },
+  "memory": {
+    "current": {
+      "status": "complete",
+      "trainable_parameters": 196608,
+      "target_linears": 8,
+      "memory": {
+        "peak_allocated_gib": 6.408348560333252,
+        "peak_reserved_gib": 8.306640625,
+        "current_free_gib": 9.52734375,
+        "cuda_visible_total_gib": 19.9959716796875
+      },
+      "parameters_unchanged": true
+    },
+    "shared_rank32": {
+      "status": "complete",
+      "trainable_parameters": 786432,
+      "target_linears": 8,
+      "memory": {
+        "peak_allocated_gib": 6.433534622192383,
+        "peak_reserved_gib": 8.326171875,
+        "current_free_gib": 9.5078125,
+        "cuda_visible_total_gib": 19.9959716796875
+      },
+      "parameters_unchanged": true
+    },
+    "all_blocks": {
+      "status": "complete",
+      "trainable_parameters": 3145728,
+      "target_linears": 96,
+      "memory": {
+        "peak_allocated_gib": 8.027340412139893,
+        "peak_reserved_gib": 10.67578125,
+        "current_free_gib": 7.158203125,
+        "cuda_visible_total_gib": 19.9959716796875
+      },
+      "parameters_unchanged": true
+    }
+  }
+}

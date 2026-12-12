@@ -1,0 +1,26 @@
+{
+  "base_config": "configs/gqa_naive_100k.json",
+  "loop": {
+    "start": 12,
+    "stop": 20,
+    "loops": 1
+  },
+  "adapter": {
+    "scope": "all_attention_mlp",
+    "initialization": "zero",
+    "rank": 8,
+    "alpha": 16,
+    "init_cache": null
+  },
+  "train_limit": 10000,
+  "overrides": {
+    "parallel_examples": 1,
+    "num_workers": 2,
+    "dev_accuracy_samples_seen": [
+      5000,
+      10000
+    ],
+    "eval_interval": 250,
+    "save_interval": 125
+  }
+}
