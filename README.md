@@ -6,6 +6,14 @@ The implementation covers ordinary vision LoRA fine-tuning, ungated repetition, 
 
 [Experiment data](results/) · [Training configurations](experiments/gru_gating/configs/) · [GRU implementation](experiments/gru_gating/gate.py) · [Earlier controls](docs/controls.md) · [LaTeX source](docs/mamba_gated_looped_vision.tex)
 
+## Proposed architecture
+
+![Qwen2.5-VL-3B runs blocks 16–19 once without gating. Each additional pass proposes a residual update. Independent forward and backward Mamba-2 scans produce one scalar per patch to scale that update.](docs/figures/bimamba.png)
+
+**Figure 1. Spatial gating in the Bi-Mamba proposal.** The first pass uses the original vision blocks. At K=1 the encoder skips refinement. Each additional pass reuses those blocks and lets the gate scale the change for each token. In panel (c), follow patch 2 through both scan directions. The two outputs for that patch are aligned before fusion. Each scan starts fresh for every image and refinement step.
+
+[Vector PDF](docs/figures/bimamba.pdf) · [Editable PowerPoint](docs/figures/bimamba.pptx) · [Evaluated GRU architecture](#what-the-gru-learns) · [Figure sources and checks](docs/figures/)
+
 ## Results at 100K examples
 
 On 1,000 development questions, GRU K=3 answered three more questions correctly than matched K=1 SFT. The 95% paired image bootstrap interval for that difference spans **−1.51 to +2.18 percentage points**. These measurements leave the benefit of looping uncertain.
@@ -25,7 +33,11 @@ The development set contains 930 distinct images. Accuracy is the fraction of qu
 
 ## What the GRU learns
 
-The first pass is unchanged. Each additional pass reuses the same transformer and adapter objects. A GRU maintains a separate state per visual token across depth. Each image starts with zero state.
+![The Qwen3.5-2B control repeats blocks 12–19. At K=3 two calls to a shared GRU cell carry a separate state for patch 2 and yield two scalar gates.](docs/figures/gru.png)
+
+**Figure 2. Depth gating in the evaluated GRU control.** The first pass is ungated. Each additional pass reuses the same transformer and adapter objects. In panel (c), patch 2 starts with zero memory and carries its own 128-dimensional state between gate calls. Each patch has a separate state. The scalar readout controls the visual update.
+
+[Vector PDF](docs/figures/gru.pdf) · [Editable PowerPoint](docs/figures/gru.pptx) · [GRU cell and readout](experiments/gru_gating/gate.py)
 
 ```text
 H = F_shared(E_pre(image))

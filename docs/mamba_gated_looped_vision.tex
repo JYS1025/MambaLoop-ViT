@@ -1,7 +1,9 @@
 % Self-contained architecture and algorithm specification.
 % Build from this directory: pdflatex mamba_gated_looped_vision.tex
-% Run twice to resolve cross-references. No external .bib or image files needed.
+% Run twice to resolve cross-references. A compact TikZ overview is used if
+% the full vector figure in figures/bimamba.pdf is unavailable.
 \documentclass[11pt,a4paper]{article}
+\ifdefined\pdfminorversion\pdfminorversion=7\fi % Match the vector figure's PDF version.
 
 \usepackage[margin=23mm]{geometry}
 \usepackage[T1]{fontenc}
@@ -126,6 +128,20 @@ visual merger. Let $\mathcal{M}_\psi(V;\meta)$ denote the original merger
 
 \begin{figure}[htbp]
 \centering
+\IfFileExists{figures/bimamba.pdf}{\def\architecturefile{figures/bimamba.pdf}}{%
+  \def\architecturefile{docs/figures/bimamba.pdf}}
+\IfFileExists{\architecturefile}{%
+\includegraphics[width=\linewidth]{\architecturefile}
+\caption{Proposed Bi-Mamba gate for Qwen2.5-VL-3B.
+\textbf{(a)} The first pass is ungated. At $K=1$ the encoder skips refinement.
+Block ranges are zero-based and inclusive.
+\textbf{(b)} Each refinement reuses $\shared$ and scales the proposed change
+by one scalar per token, broadcast over channels.
+\textbf{(c)} Two independent scans start fresh for each image and step.
+The backward features are realigned before fusion. In the six-patch example,
+$g_i$ labels the scalar for patch $i$ at a fixed step $t$. The highlight
+traces patch~2 through both scans to its gate.}
+}{%
 \resizebox{\linewidth}{!}{%
 \begin{tikzpicture}[
   node distance=4mm,
@@ -149,7 +165,8 @@ visual merger. Let $\mathcal{M}_\psi(V;\meta)$ denote the original merger
 \end{tikzpicture}}
 \caption{Overall architecture. The same $F_\theta$ objects are used in the first
 pass and all refinements. One gate network is shared across refinements. At
-$K=1$ the shaded stage is skipped. The question enters the LLM, not the gate.}
+$K=1$ the shaded stage is skipped. The question enters only the LLM.}
+}
 \label{fig:architecture}
 \end{figure}
 
