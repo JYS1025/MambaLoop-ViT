@@ -70,7 +70,7 @@ def architecture(out):
     p.line(28, 157, 792, 157, LIGHT)
     panel(p, 180, "B", "Two ways to propose a change", "Train the same head separately in each condition")
     node(p, 28, 222, 122, "X, H, question", "patches and words")
-    node(p, 174, 222, 162, "Proposal P", "D = 0.2 × tanh(WP + b)", MINT, TEAL)
+    node(p, 174, 222, 162, "Proposal P", "D = 0.2 × tanh(WP)", MINT, TEAL)
     arrow(p, (150, 243), (172, 243))
     p.line(336, 243, 355, 243)
     p.line(355, 216, 355, 270)

@@ -6,7 +6,7 @@ The [protocol](protocol.md) fixes two comparisons on the same questions. Does an
 
 ## How this differs from the initial proposal
 
-The [original formulation](../../docs/mamba_gated_looped_vision.pdf) proposed repeating a transformer window on its own output. We observed substantial drift under unadapted repetition. Here the Qwen3.5 tower first computes $H=F(X)$, where $X$ is the input to block 12. A small proposal network reads $X$, $H$ and the standalone question embeddings. Let $P$ denote its hidden states, $D=0.2\tanh(W_d P+b_d)$ the proposed direction and $s(\cdot)$ the per-patch RMS over channels. Both the direction weights and bias start at zero.
+The [original formulation](../../docs/mamba_gated_looped_vision.pdf) proposed repeating a transformer window on its own output. We observed substantial drift under unadapted repetition. Here the Qwen3.5 tower first computes $H=F(X)$, where $X$ is the input to block 12. A small proposal network reads $X$, $H$ and the standalone question embeddings. Let $P$ denote its hidden states, $D=0.2\tanh(W_d P)$ the proposed direction and $s(\cdot)$ the per-patch RMS over channels. The [direction projection](../feedback/encoder.py) has no bias and its weights start at zero. The [acceptance readout](model.py) starts with zero weights and bias $-2$, so the gate initially accepts about 11.9% of a zero correction.
 
 | Method | Candidate $C$ | Total block calls |
 | --- | --- | ---: |
