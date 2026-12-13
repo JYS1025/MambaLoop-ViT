@@ -20,4 +20,4 @@ The [historical renderer](../plot_diagnostics.py) writes the pilot and four diag
 
 `release.py` is a collection script for this study's local run directories, plan snapshots, performance audits, adapter checks and GPU logs. It checks the planned and executed comparisons before collecting the numerical traces. It refuses changes to existing, nonidentical data files. Users of the released data can run the numerical audit and graphics directly without those local directories.
 
-The candidate-gate extension uses `release_mamba.py` after the separate GPU evaluation, readout and export checks. The independent numerical audit is `python -m experiments.bimamba.verify` and expects both sets of released tables. The optional Mamba binary is unnecessary for numerical checks.
+The [candidate-gate audit](../../experiments/bimamba/README.md#numerical-audit-of-the-reported-comparisons) uses the verifier for the main evaluation and same-image readout. The current versions of `release_mamba.py` and `experiments.bimamba.verify` also expect a separate location intervention that is on hold. The numerical audit requires NumPy and no optional Mamba binaries.

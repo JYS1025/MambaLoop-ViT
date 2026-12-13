@@ -74,6 +74,8 @@ For the trained K=2 checkpoint the gate mean was **0.1166** across 481,152 token
 
 The [experiment](experiments/bimamba/README.md) controls for the extra traversal using a one-pass candidate and for spatial mixing using a patchwise MLP. The heads contain 1,269,274 and 1,269,138 trainable parameters respectively. The original Qwen3.5 K=1 checkpoint remains frozen. All four heads completed 24,000 additional questions. The [training curves](results/bimamba/training.pdf) show the paired loss differences, mean gates and accepted changes.
 
+On [16,346 separate GQA validation questions](results/bimamba/README.md#assessment-on-previously-unused-images), Bi-Mamba Loop answered **11,408** correctly, one fewer than Bi-Mamba Direct and five more than MLP Loop. Both paired 95% intervals include zero. The repeated path used 28.2% more vision time than Bi-Mamba Direct in the timing sample. The [gate analysis](results/bimamba/diagnosis/) explains why the learned acceptance was nearly uniform. The [earlier depth analysis](results/feedback/history/diagnosis/) separates recovering an answer after extra passes from improving on a separately trained SFT model.
+
 ## Inspect the data without a GPU
 
 From the repository root, run the following with Python 3.11 or later. The check uses the standard library and the included CSV and JSON files.

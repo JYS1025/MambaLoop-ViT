@@ -1,12 +1,61 @@
 # Bi-Mamba candidate acceptance
 
-[Method and inference](../../experiments/bimamba/README.md) · [Evaluation plan](../../experiments/bimamba/protocol.md) · [Same-image question checks](../../experiments/bimamba/probe_plan.md)
+[Method and inference](../../experiments/bimamba/README.md) · [Evaluation plan](../../experiments/bimamba/protocol.md) · [Same-image question checks](../../experiments/bimamba/probe_plan.md) · [Korean diagnostic report](diagnosis_ko.pdf) · [Numerical audit](../../experiments/bimamba/README.md#numerical-audit-of-the-reported-comparisons)
 
 [![Candidate generation and patch acceptance](architecture.png)](architecture.pdf)
 
 **Figure 3. Question-guided Bi-Mamba acceptance.** Loop and Direct use separate training runs. Each patch receives one scalar after the candidate has been computed. Patch 2 is highlighted to show how the two directions align.
 
 [Vector PDF](architecture.pdf) · [Editable PowerPoint](architecture.pptx) · [Figure sources and checks](../../docs/figures/)
+
+## Assessment on previously unused images
+
+**One answer separated Bi-Mamba Loop and Bi-Mamba Direct.** On 16,346 questions from 1,304 GQA validation images, the repeated path corrected 166 errors by Direct and introduced 167. Both models used the same frozen 100K PiSSA checkpoint. Direct applied a learned correction to the window output. Loop corrected the input, then ran the shared eight blocks again. Each head was trained separately. This comparison includes where the correction enters the window.
+
+[![Paired differences in accuracy and answer loss on the additional validation images](effects.png)](effects.pdf)
+
+| Model | Correct | Exact match | Answer NLL | Vision blocks |
+|---|---:|---:|---:|---:|
+| Frozen K=1 | 11,394 | 69.705% | 0.454743 | 24 |
+| Earlier Direct | 11,401 | 69.748% | 0.452936 | 24 |
+| Earlier Loop | 11,403 | 69.760% | 0.452941 | 32 |
+| MLP Direct | 11,400 | 69.742% | 0.453562 | 24 |
+| MLP Loop | 11,403 | 69.760% | 0.452835 | 32 |
+| Bi-Mamba Direct | 11,409 | 69.797% | 0.452625 | 24 |
+| Bi-Mamba Loop | 11,408 | 69.791% | 0.452680 | 32 |
+
+Each [primary comparison](../../experiments/bimamba/protocol.md) subtracts the control from Bi-Mamba Loop. Accuracy differences are percentage points. Lower NLL is better.
+
+| Control | Gains / losses | Accuracy | Paired 95% | Paired 97.5% | NLL difference |
+|---|---:|---:|---:|---:|---:|
+| Bi-Mamba Direct | 166 / 167 | −0.006 | [−0.228, +0.220] | [−0.264, +0.262] | +0.000055 |
+| MLP Loop | 171 / 166 | +0.031 | [−0.195, +0.262] | [−0.225, +0.288] | −0.000155 |
+
+The [per-question scores](reserve/answers.csv) give equal weight to each question. The [summary](reserve/summary.json) uses 5,000 paired bootstrap samples of whole images. Both primary accuracy intervals include zero. The NLL differences between the two primary pairs are also uncertain. Compared with frozen K=1, Loop and Direct both lowered NLL by about 0.0021. The lower loss alone does not identify an effect of the extra pass. The [diagnostic breakdown](diagnosis/) shows where gains and losses offset one another.
+
+The repeated Bi-Mamba path took **28.2% more vision time** than Direct on the development timing sample. These results give little evidence of an accuracy return on that extra computation. The uncertainty intervals describe this image sample at fixed seed-42 weights. They do not cover new training runs. This is a project subset, separate from the development, earlier validation and test-dev comparisons.
+
+The first assessment process stopped before saving its first shard. The completed run used 384 questions per shard, with 43 checked shards and a shorter final shard. Question order, model weights, arithmetic and scoring stayed fixed. The original one-pass and repeated candidates are evaluated only at the specified depths. Stability at higher depths remains untested for Bi-Mamba.
+
+## Does the visual output identify the region relevant to a question?
+
+We used the [planned same-image comparison](../../experiments/bimamba/probe_plan.md). A linear readout sees only the FP32 visual tokens leaving the merger. Higher AUC means it more often ranks a question-relevant position above background. Fit a separate readout to each frozen system using the same [1,926 eligible training images](probe/fit.csv), outside the 24K head fit. No annotation enters the visual pathway at assessment. The readout has no effect on the generated answers.
+
+On the evaluation side, 14,615 questions on 1,198 images had usable masks and another eligible question on the same image. The alternate question comes from a fixed cyclic permutation within the image. Compare each prediction with the original question's mask in both cases. Average within each image, then give the images equal weight.
+
+| Model | Matched AUC | Other question | Matched − other | Paired 95% interval |
+|---|---:|---:|---:|---:|
+| Frozen K=1 | 0.731108 | 0.731108 | 0.000000 | [0.000000, 0.000000] |
+| Earlier Direct | 0.735223 | 0.731893 | +0.003330 | [+0.003097, +0.003564] |
+| Earlier Loop | 0.731074 | 0.730981 | +0.000093 | [+0.000013, +0.000174] |
+| MLP Direct | 0.732198 | 0.732171 | +0.000027 | [−0.000017, +0.000072] |
+| MLP Loop | 0.735624 | 0.732553 | +0.003071 | [+0.002822, +0.003320] |
+| Bi-Mamba Direct | 0.749180 | 0.731051 | +0.018129 | [+0.017094, +0.019191] |
+| Bi-Mamba Loop | 0.733051 | 0.731423 | +0.001628 | [+0.001476, +0.001782] |
+
+The [question effect](probe/summary.json) for Bi-Mamba Loop is smaller than for Bi-Mamba Direct by 0.016501 [0.015558, 0.017500]. It is smaller than for MLP Loop by 0.001443 [0.001233, 0.001651]. The repeated Bi-Mamba model does encode a detectable question-dependent signal. Much more of that signal is linearly accessible in the Direct model. MLP shows the opposite ordering, which argues against a universal effect of recurrence.
+
+The [per-question rankings](probe/ranking.csv) and [answer breakdown](diagnosis/#did-localization-track-the-answers) separate two outcomes. A stronger location readout did not provide a corresponding net accuracy advantage. These measurements cannot isolate a single block as the cause or establish a loss of general visual information.
 
 ## Verified inputs and implementation
 

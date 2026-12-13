@@ -69,9 +69,8 @@ python -m experiments.bimamba.evaluate dev
 python -m experiments.bimamba.portable
 python -m experiments.bimamba.profile
 python -m experiments.bimamba.profile --bundle artifacts/bimamba/suite
-python -m experiments.bimamba.evaluate reserve
+python -m experiments.bimamba.evaluate reserve --shard-size 384
 python -m experiments.bimamba.probe
-python -m experiments.bimamba.location
 ```
 
 * Each training process updates a pair of heads independently with the same 24,000 questions, order, learning rates and fixed optimizer budget. Leave the 32K schedule unchanged. The first run's validation selection does not select any of these four heads.
@@ -80,10 +79,22 @@ python -m experiments.bimamba.location
 * On the 1,000 development questions, three interventions hold the trained Bi-Mamba Loop candidate fixed. The planned diagnostic is a paired change in answer NLL. The reserve evaluation compares all seven models on the **same** 16,346 questions from 1,304 remaining validation images. Whole-image bootstrap resampling preserves question clusters. Greedy exact match strips outer whitespace. Mean answer NLL is the mean of per-question answer-token cross-entropies. These are project subset metrics.
 * Use `--resume` with the original shard size for an interrupted evaluation. Completed shards store numerical scores only. The same-image diagnostic runs after VQA. Its masks include annotated entities from questions and short answers. They enter only the probe fit or scoring stages.
 
-After the paired evaluation and release, for the numerical audit use `python -m experiments.bimamba.verify` from the project root with NumPy and both sets of released results. The audit checks recorded predictions, comparisons, sample identities, training traces and summary calculations. It cannot reproduce CUDA predictions from the numerical files alone.
+### Numerical audit of the reported comparisons
+
+Use the version of the audit that covers the main evaluation and the same-image probe. The later verifier on the main branch also requires results for a separate location intervention that has not run. From a Git checkout with commit [4eba4b4](https://github.com/JYS1025/MambaLoop-ViT/tree/4eba4b436737e5b3aacc4f96ed424e74f4766c9b) available, the following reads the current results and runs the earlier verifier in a temporary directory. It requires NumPy and no GPU.
+
+```bash
+root="$PWD"
+audit=$(mktemp -d)
+git archive 4eba4b436737e5b3aacc4f96ed424e74f4766c9b experiments | tar -x -C "$audit"
+(cd "$audit" && PYTHONPATH= python3 -m experiments.bimamba.verify \
+  --folder "$root/results/bimamba" --prior "$root/results/feedback")
+```
+
+The audit checks sample identities, recorded predictions, paired estimates, training traces, export checks, timing and the same-image readout. The [retrospective analysis](../../results/bimamba/diagnosis/) explains its additional calculations separately. Numerical records alone cannot reproduce CUDA inference.
 
 ### Additional development diagnostics
 
 After observing little patch-to-patch gate variation in the first 16K training examples, we added two descriptive measurements before scoring the trained heads. For each intervention we count how often the full merged BF16 tensor is identical to the unmodified tensor, and how often the greedy answer string changes after whitespace trimming. Comparing the strings detects changes between two incorrect answers as well. Only equality flags, token counts and scores are retained. These checks use the development split only. The fixed assessment, loss, checkpoints and primary comparisons in the [original plan](protocol.md) are unchanged.
 
-After reviewing the development results, we specified a separate [location check](location_plan.md) on the same questions. It uses each frozen head’s auxiliary location prediction to redistribute the accepted change across patches while keeping its total squared norm fixed. A rotated map tests whether alignment matters. Run [the check](location.py) after the main evaluation. Its six conditions use the original scoring functions. The script loads annotated boxes only after all features and answers are computed. The deployed adapters and reserve scores always use the original gates.
+The separate [location check](location_plan.md) remains on hold. It would redistribute a fixed total squared update across patches using a location prediction. None of the reported scores uses that intervention.
