@@ -4,10 +4,7 @@ import statistics as st
 from pathlib import Path
 
 import numpy as np
-import matplotlib
-matplotlib.use('Agg')
-import matplotlib.pyplot as plt
-from matplotlib.patches import Rectangle
+import plot_diagnostics
 
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'reports/window_diagnosis'
@@ -87,45 +84,8 @@ summary={'scope':'Exploratory frozen-pretrained dev256 interventions, not retrai
          'ci_scope':'Paired image bootstrap, 2000 repeats seed42; conditional on weights; no multiple-comparison correction'}
 (OUT/'summary.json').write_text(json.dumps(summary,indent=2)+'\n')
 
-fig,axes=plt.subplots(1,3,figsize=(15,5),layout='constrained')
-cuts=[p['right_block'] for p in x['geometry']['pretrained']['weakest_adjacent_output_pairs'][:2]]
-for ax,adapter,title in zip(axes,['pretrained','k1_sft','k3_sft'],['Pretrained','K=1 trained adapter: native path','K=3 trained adapter: one-pass probe']):
-    matrix=np.array(x['geometry'][adapter]['mean_patch_cka'])[1:,1:]
-    im=ax.imshow(matrix,vmin=0,vmax=1,cmap='magma',origin='upper')
-    for cut in cuts:ax.axvline(cut-.5,ls='--',color='white',lw=.8);ax.axhline(cut-.5,ls='--',color='white',lw=.8)
-    ax.add_patch(Rectangle((11.5,11.5),4,4,fill=False,color='#00d4ff',lw=2))
-    ax.set(title=title,xlabel='Block output (zero-based)',ylabel='Block output (zero-based)',xticks=[0,4,8,12,16,20,23],yticks=[0,4,8,12,16,20,23])
-fig.colorbar(im,ax=axes,shrink=.75,label='Mean per-image U-centered linear CKA')
-fig.suptitle('Layer geometry on 128 unique train images\nCyan: current blocks 12-15; dashed: two weakest adjacent output boundaries',fontsize=14)
-fig.savefig(OUT/'layer_cka.png',dpi=220,bbox_inches='tight');fig.savefig(OUT/'layer_cka.pdf',bbox_inches='tight');plt.close(fig)
-
-fig,axes=plt.subplots(2,2,figsize=(13,9),layout='constrained')
-labels=[f"{variants[k]['range_inclusive'][0]}-{variants[k]['range_inclusive'][1]}" for k in fixed_names]
-values=np.array([variants[k]['answer_nll'] for k in fixed_names])
-intervals=np.array([variants[k]['nll_ci95'] for k in fixed_names])
-axes[0,0].bar(labels,values,color=['#d66b20' if k=='current12_15' else '#2463a6' for k in fixed_names])
-axes[0,0].errorbar(np.arange(6),values,yerr=np.maximum(0,np.vstack([values-intervals[:,0],intervals[:,1]-values])),fmt='none',color='black',capsize=3)
-axes[0,0].axhline(native['answer_nll'],ls='--',color='#555555',label='Native K=1')
-axes[0,0].set(title='Placement: 4 layers, K=3, 32 block executions',xlabel='Repeated block range (inclusive)',ylabel='Frozen-pretrained answer NLL');axes[0,0].legend()
-for prefix,names,color in [('4 layers: 12-15',['current12_15_K2','current12_15'],'#d66b20'),
-                           ('8 layers: 12-19',['wide12_19','wide12_19_K3'],'#2463a6')]:
-    vals=[variants[k]['answer_nll'] for k in names]
-    axes[0,1].plot([2,3],vals,marker='o',label=prefix,color=color)
-    for k,y in zip(names,vals):axes[0,1].annotate(f"{variants[k]['block_executions']} blocks",(variants[k]['K'],y),xytext=(5,5),textcoords='offset points',fontsize=9)
-axes[0,1].axhline(native['answer_nll'],ls='--',color='#555555')
-axes[0,1].set(title='Group length and loop count',xlabel='K',ylabel='Frozen-pretrained answer NLL',xticks=[2,3],xlim=(1.9,3.3),ylim=(.65,2.02));axes[0,1].legend()
-for adapter,label,color in [('pretrained','Pretrained','#777777'),('k1_sft','K1 adapter','#2463a6'),('k3_sft','K3 adapter','#d66b20')]:
-    y=geometry[adapter]['adjacent_mean'];axes[1,0].plot(np.arange(23)+.5,y,label=label,color=color)
-axes[1,0].axvspan(12,15,color='#00d4ff',alpha=.15,label='Current internal transitions')
-axes[1,0].set(title='Similarity between adjacent block outputs',xlabel='Between block i and i+1',ylabel='U-centered CKA',ylim=(0,1.02));axes[1,0].legend(fontsize=8)
-for name,label in zip(fixed_names,labels):
-    s,t=variants[name]['range_inclusive'];score=geometry['pretrained']['windows'][f'{s}_{t}']['within_output_coherence']
-    axes[1,1].scatter(score,variants[name]['answer_nll'],color='#d66b20' if name=='current12_15' else '#2463a6')
-    axes[1,1].annotate(label,(score,variants[name]['answer_nll']),xytext=(4,3),textcoords='offset points',fontsize=9)
-axes[1,1].set(title='Similarity alone does not establish task utility',xlabel='Within-window CKA (4-layer windows)',ylabel='Frozen-pretrained answer NLL',xlim=(.48,1.03),ylim=(.88,2.35))
-for ax in axes.flat:ax.grid(alpha=.2)
-fig.suptitle('Loop-window diagnostics: same pretrained weights, FP32 vision, NF4 frozen decoder\nDev256 NLL; windows are not retrained models',fontsize=14)
-fig.savefig(OUT/'window_sweep.png',dpi=220,bbox_inches='tight');fig.savefig(OUT/'window_sweep.pdf',bbox_inches='tight');plt.close(fig)
+plot_diagnostics.geometry(OUT, plot_diagnostics.cka_inputs(x))
+plot_diagnostics.windows(OUT, summary)
 
 table='\n'.join(f"  {name:21s} blocks={v['range_inclusive'][0]}–{v['range_inclusive'][1]}, K={v['K']}, executions={v['block_executions']}, NLL={v['answer_nll']:.4f}, delta_vs_current={v['versus_current']['difference']:+.4f}, CI95={v['versus_current']['ci95']}" for name,v in variants.items())
 coherence='\n'.join(f"  blocks{s}–{t}: CKA={geometry['pretrained']['windows'][f'{s}_{t}']['within_output_coherence']:.4f}, CI95={geometry['pretrained']['windows'][f'{s}_{t}']['coherence_ci95']}" for s,t in [variants[k]['range_inclusive'] for k in fixed_names])

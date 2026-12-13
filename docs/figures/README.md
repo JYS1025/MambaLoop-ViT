@@ -54,6 +54,8 @@ The saved files passed OOXML schema checks, label and directed-edge checks, and 
 
 Reuse the existing [builder](source/build.mjs) for architecture diagrams. Keep the three panels in order, use sage for shared ViT blocks, lavender for the gate and steel blue for state. Keep the image grid and patch 2 aligned across panels. The verifier checks the shared colors, page size, font set, minimum 7 pt type and preview dimensions in addition to each variant’s graph and formulas. Review the exported PDF beside the reference at publication width and check the grayscale preview before publishing. For statistical plots, use the [shared plotting code](../../scripts/feedback/README.md) to draw directly from the measurement files.
 
+For published data figures, export the text and marks as vectors. Keep the 177.8 mm width, Liberation Sans text at 7.5 pt or larger, and a 2,100-pixel PNG. A plot can use more height when it separates overlapping curves. If two conditions share a scale, keep the same limits. Print the denominator and the direction of comparisons. Review grayscale and check overlapping traces at the final width. Run the figure audit below with every new plot staged. It checks the page, preview, text palette and label bounds. Assess curve visibility and scientific meaning separately.
+
 ### Rebuild in a separate directory
 
 The reference environment used Linux, Python 3.12, Node.js 22, npm, LibreOffice Impress, Poppler utilities, and the Liberation and DejaVu fonts. Run from the repository root. The commands use an isolated checkout and leave the published files untouched.
@@ -68,7 +70,8 @@ python3 -m venv "$workspace/venv"
 export FIGURE_PYTHON="$workspace/venv/bin/python"
 "$FIGURE_PYTHON" -m pip install -r "$engine/requirements.txt"
 npm install --ignore-scripts --no-save --no-package-lock --prefix "$engine" pptxgenjs@4.0.1
-"$FIGURE_PYTHON" docs/figures/source/verify.py "$tool"
+git ls-files -z 'results/*.png' 'reports/*.png' | xargs -0 \
+  "$FIGURE_PYTHON" docs/figures/source/verify.py "$tool" --plots
 bash docs/figures/source/rebuild.sh "$tool" "$workspace/output"
 ```
 

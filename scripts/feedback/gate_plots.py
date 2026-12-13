@@ -1,11 +1,11 @@
-"""Training curves and gate maps for the four candidate acceptance heads."""
+"""Training curves, gate maps and paired effects for the candidate acceptance heads."""
 
 import argparse
 from pathlib import Path
 
 import numpy as np
 from graphics import BODY, DIRECT, INK, LIGHT, LOOP, RULE, STEEL, Plot, chart, colorbar, heat, load
-from plots import bins, trace
+from plots import bins, effect_plot, trace
 
 ROOT = Path(__file__).resolve().parents[2]
 HEADS = ("mlp_direct", "mlp_loop", "bimamba_direct", "bimamba_loop")
@@ -88,6 +88,30 @@ def maps(folder, output):
     p.save()
 
 
+def effects(data, output):
+    def row(key, label, color):
+        return label, "", color, data["comparisons"]["bimamba_loop_minus_" + key]
+
+    primary = [row("bimamba_direct", LABELS[2], DIRECT[0]), row("mlp_loop", LABELS[1], STEEL)]
+    context = [
+        row("base", "Frozen K=1", BODY),
+        row("direct", "Earlier Direct", DIRECT[0]),
+        row("loop", "Earlier Loop", LOOP[0]),
+    ]
+    sample = f"{data['questions']:,} questions on {data['images']:,} images"
+    effect_plot(
+        output / "effects",
+        [
+            ("Primary comparisons", sample, primary),
+            ("Other references", "Same sample   ·   Seed 42", context),
+        ],
+        "Bi-Mamba Loop relative to each control",
+        "Each point shows Bi-Mamba Loop minus the named control. Bars give paired 95% intervals from 5,000 image resamples.",
+        "Row 1 compares two passes with one. Row 2 compares gate types at the same depth. Each head was trained separately.",
+        "Accuracy differences are in percentage points. Intervals reflect image sampling at fixed weights. Earlier heads gate the proposal.",
+    )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=ROOT / "results/bimamba")
@@ -95,3 +119,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     training(args.data, args.output)
     maps(args.data, args.output)
+    reserve = args.data / "reserve/summary.json"
+    if reserve.exists():
+        effects(load(reserve), args.output)

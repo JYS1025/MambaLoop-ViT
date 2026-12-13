@@ -3,10 +3,7 @@ import json
 import statistics as st
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-import numpy as np
+import plot_diagnostics
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "reports/looping_gap"
@@ -44,43 +41,8 @@ for adapter, run, case, loops in [("k1_trained","gqa_k1_100k_seed42","P0",1),
 summary["native_greedy_reproduction"] = reproduction
 (OUT/"diagnostic_summary.json").write_text(json.dumps(summary,indent=2)+"\n")
 
-fig, axes = plt.subplots(2,3,figsize=(16,9),layout="constrained")
-colors = {"k1":"#2463a6","k3":"#d66b20"}
-dev = {}
-for label,run,case in [("k1","gqa_k1_100k_seed42","P0"),("k3","gqa_naive_100k_seed42","P1")]:
-    directory = ROOT/"artifacts/runs"/run/case
-    points=[]
-    for f in sorted(directory.glob("dev_step_*.json")):
-        x=json.loads(f.read_text());points.append((x["state"]["samples_seen"]/1000,100*x["metrics"]["accuracy"]))
-    dev[label]=points
-    axes[0,0].plot(*zip(*points),marker="o",color=colors[label],label=f"K={1 if label=='k1' else 3}")
-    rows=[json.loads(s) for s in (directory/"training.jsonl").read_text().splitlines()]
-    smooth=np.convolve([r["answer_nll"] for r in rows],np.ones(500)/500,mode="valid")
-    axes[0,1].plot(np.arange(500,len(rows)+1)*8/1000,smooth,color=colors[label],label=f"K={1 if label=='k1' else 3}")
-axes[0,0].set(title="Matched-budget dev accuracy (1,000 QA)",xlabel="Training QA (thousands)",ylabel="Accuracy (%)")
-axes[0,1].set(title="Training answer NLL (500-update mean)",xlabel="Training QA (thousands)",ylabel="NLL (answer + EOS)")
-for adapter,color,label in [("untrained","#777777","Pretrained"),("k1_trained",colors['k1'],"K=1 trained"),("k3_trained",colors['k3'],"K=3 trained")]:
-    vals=[gpu['variants'][f'{adapter}_K{k}']['answer_nll_128'] for k in [1,2,3]]
-    axes[0,2].plot([1,2,3],vals,marker='o',color=color,label=label)
-    axes[1,0].plot([1,2,3],traces[f'{adapter}_K3']['shared_rms'],marker='o',color=color,label=label)
-axes[0,2].set(title="Counterfactual loop count (128 dev QA)",xlabel="Inference K (weights fixed)",ylabel="Answer NLL",xticks=[1,2,3])
-axes[1,0].set(title="Shared-window state amplitude (16 dev QA)",xlabel="Recurrent pass",ylabel="Hidden-state RMS",xticks=[1,2,3])
-matrix=np.eye(3)
-for (i,j),key in zip([(0,1),(0,2),(1,2)],["1_2","1_3","2_3"]):matrix[i,j]=matrix[j,i]=grad_cos[key]
-im=axes[1,1].imshow(matrix,vmin=-1,vmax=1,cmap='RdBu')
-for i in range(3):
-    for j in range(3):axes[1,1].text(j,i,f'{matrix[i,j]:.2f}',ha='center',va='center',color='white' if abs(matrix[i,j])>.65 else 'black')
-axes[1,1].set(title="Tied-LoRA gradient cosine (8 train QA)",xticks=[0,1,2],yticks=[0,1,2],xticklabels=['Pass 1','Pass 2','Pass 3'],yticklabels=['Pass 1','Pass 2','Pass 3'])
-fig.colorbar(im,ax=axes[1,1],shrink=.8)
-groups=saved['group_stats']['structural'];names=list(groups)
-axes[1,2].barh(names,[groups[n]['k1_minus_k3_pp'] for n in names],color=['#2463a6' if groups[n]['k1_minus_k3_pp']>=0 else '#d66b20' for n in names])
-axes[1,2].axvline(0,color='#444444',lw=1)
-axes[1,2].set(title="Final 2K: descriptive question-type gaps",xlabel="K=1 minus K=3 (percentage points)")
-for ax in [axes[0,0],axes[0,1],axes[0,2],axes[1,0]]:ax.grid(alpha=.2);ax.legend(fontsize=9)
-fig.suptitle("Why naive looping trails matched Vision-LoRA SFT\nOne seed; fixed FP32 vision / NF4 frozen decoder; counterfactuals are diagnostic",fontsize=15)
-fig.savefig(OUT/'diagnostic_figure.png',dpi=220)
-fig.savefig(OUT/'diagnostic_figure.pdf')
-plt.close(fig)
+groups = saved["group_stats"]["structural"]
+plot_diagnostics.gap(OUT, summary, plot_diagnostics.gap_inputs(gpu))
 
 counter_table='\n'.join(f"  {a:12s} : "+' / '.join(f"K={k} {gpu['variants'][f'{a}_K{k}']['answer_nll_128']:.4f}" for k in [1,2,3]) for a in ['untrained','k1_trained','k3_trained'])
 state_table='\n'.join(f"  {a:12s} : "+' -> '.join(f'{v:.3f}' for v in traces[f'{a}_K3']['shared_rms'])+f" ; merger cosine(K3,K1)={traces[f'{a}_K3']['merged_cosine_to_same_adapter_k1']:.3f}" for a in ['untrained','k1_trained','k3_trained'])

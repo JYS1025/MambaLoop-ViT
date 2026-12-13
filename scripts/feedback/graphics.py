@@ -137,6 +137,10 @@ def chart(p, x, y, title, note, series, *, end=32000, chosen=None, zero=False, h
     u, v = axes(p, x, y, h, title, note, ticks, digits, labels, (0, end))
     if chosen:
         p.line(u(chosen), y, u(chosen), y + h, BODY, 0.7, (1.5, 2))
+    curves(p, u, v, series)
+
+
+def curves(p, u, v, series, *, width=1.2):
     for (color, marker, dash), a, b in series:
         pts = [(u(i), v(j)) for i, j in zip(a, b, strict=True)]
         line = p.c.beginPath()
@@ -144,7 +148,7 @@ def chart(p, x, y, title, note, series, *, end=32000, chosen=None, zero=False, h
         for i, j in pts[1:]:
             line.lineTo(i, p.h - j)
         p.c.setStrokeColor(HexColor(color))
-        p.c.setLineWidth(1.2)
+        p.c.setLineWidth(width)
         p.c.setDash(dash)
         p.c.drawPath(line)
         for i, j in pts[:: max(1, len(pts) // 6)]:

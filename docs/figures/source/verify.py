@@ -1,4 +1,4 @@
-"""Check the native figures against the method and selected PDF expressions."""
+"""Check architecture figures against the method and screen the plots at publication width."""
 
 import argparse
 import hashlib
@@ -15,6 +15,37 @@ from lxml import etree
 from PIL import Image
 
 WIDTH_MM = 177.8
+
+
+def check_plot(preview):
+    """Require vector text, the shared type scale, legible labels and a 300 dpi preview."""
+    pdf = preview.with_suffix(".pdf")
+    with pdfplumber.open(pdf) as document:
+        page, = document.pages
+        chars = sorted((c for c in page.chars if c["text"].strip()), key=lambda c: c["top"])
+        fonts = {c["fontname"].split("+")[-1] for c in chars}
+        if page.width != 504 or page.images or fonts != {"LiberationSans", "LiberationSans-Bold"}:
+            raise SystemExit(f"Unexpected layout, fonts or embedded images in {pdf}")
+        if min(c["size"] for c in chars) < 7.5 or max(c["size"] for c in chars) > 12:
+            raise SystemExit(f"Unexpected type scale in {pdf}")
+        palette = {"1b2a38", "354553", "2e7564", "63558f", "366c91"}
+        colors = {bytes(round(255*v) for v in c["non_stroking_color"]).hex() for c in chars}
+        if not {"1b2a38", "354553"} <= colors <= palette:
+            raise SystemExit(f"Unexpected label colors in {pdf}")
+        # Permit minor differences in glyph side bearings and baselines.
+        for i, c in enumerate(chars):
+            if c["x0"] < 0 or c["x1"] > page.width or c["top"] < 0 or c["bottom"] > page.height:
+                raise SystemExit(f"Clipped text in {pdf}")
+            for other in chars[i + 1:]:
+                if other["top"] >= c["bottom"] - 1.2:
+                    break
+                if min(other["x1"], c["x1"]) - max(other["x0"], c["x0"]) > 0.65:
+                    raise SystemExit(f"Overlapping labels at ({c['x0']:.1f}, {c['top']:.1f}) in {pdf}")
+        with Image.open(preview) as png:
+            if png.width != 2100 or abs(png.height - page.height * 300 / 72) > 1:
+                raise SystemExit(f"Unexpected preview dimensions for {preview}")
+            png.verify()
+    print(preview, "publication size, vector text, label bounds and preview checked")
 
 
 def check_style(deck, pdf):
@@ -218,8 +249,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("paper_figure", type=Path, help="Path to the paper-figure checkout")
     parser.add_argument("figures", type=Path, nargs="?")
+    parser.add_argument("--plots", type=Path, nargs="+", default=[], help="Also check published plot PNG/PDF pairs")
     args = parser.parse_args()
     docs = Path(__file__).resolve().parents[1]
-    for variant in ("bimamba", "gru", "architecture"):
+    variants = ("bimamba", "gru", "architecture")
+    for variant in variants:
         published = docs.parents[1] / "results/bimamba" if variant == "architecture" else docs
         verify(variant, args.figures or published, args.paper_figure / "ports/claude/paper-figure/scripts")
+    for png in args.plots:
+        if png.stem not in variants:
+            check_plot(png)

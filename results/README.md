@@ -32,7 +32,11 @@ Block numbers are zero-based and inclusive. K counts the first pass. The 10K pil
 | Attention-only SFT 100K | 1 | 70.1% | 60.85% |
 | Attention-only naive 100K | 3 | 67.1% | 58.80% |
 
-Test-dev here means the same selected 2,000 questions over 386 images. Reuse makes this a descriptive result. These are subset scores. All dev scores use the same 1,000 questions over 930 images. [The pilot loss curves](../reports/training_loss_analysis/20261107T090208Z/loss_curves.png) cover P0–P4.
+Test-dev here means the same selected 2,000 questions over 386 images. Reuse makes this a descriptive result. These are subset scores. All dev scores use the same 1,000 questions over 930 images.
+
+[![P0–P4 training and development losses shown on common scales](../reports/training_loss_analysis/20261107T090208Z/loss_curves.png)](../reports/training_loss_analysis/20261107T090208Z/loss_curves.pdf)
+
+The plot uses the **first 256 development questions** for periodic NLL measurements. The table uses the full development subset for exact match. The other historical figures examine [naive repetition](../reports/looping_gap/diagnostic_figure.pdf), [LoRA](../reports/lora_diagnosis/diagnostic_figure.pdf), [layer similarity](../reports/window_diagnosis/layer_cka.pdf) and [window placement](../reports/window_diagnosis/window_sweep.pdf). [Rebuild all five figures](../scripts/feedback/README.md) with the published numerical inputs.
 
 ### PiSSA comparison
 

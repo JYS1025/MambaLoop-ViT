@@ -8,12 +8,15 @@ For the Korean report, also install FontTools 4.69.1 and DejaVu Sans regular and
 
 ```bash
 python scripts/plot_results.py
+python scripts/plot_diagnostics.py
 python scripts/feedback/plots.py
 python scripts/feedback/gate_plots.py
 FONT_DIR=/path/to/nanum/fonts python scripts/feedback/report.py
 ```
 
 The renderer reads the data files and adds the original study's interpretation. Update the text and assumptions before adapting to a different study. In the standalone training plot, the x-axis counts questions per branch. On the spatial plot the last two columns share a single scale clipped at the pooled 99th percentile of the four displayed examples. The underlying numerical records are unmodified.
+
+The [historical renderer](../plot_diagnostics.py) writes the pilot and four diagnostic plots into `docs/build/diagnostics`, mirroring their locations under `reports/`. Review this separate copy before publishing. The pilot draws each method separately on common scales and keeps the original 50-update training mean. The attention-only comparison uses a 500-update mean. Both use every recorded update. The historical renderer reads the published CSVs, three diagnostic summaries and [additional aggregate inputs](../../results/feedback/history/diagnostic_inputs.json). Its optional `--collect` mode checks these inputs against the local experiment archives. The architecture and data figure [audit](../../docs/figures/#rebuild-in-a-separate-directory) works with the released files.
 
 `release.py` is a collection script for this study's local run directories, plan snapshots, performance audits, adapter checks and GPU logs. It checks the planned and executed comparisons before collecting the numerical traces. It refuses changes to existing, nonidentical data files. Users of the released data can run the numerical audit and graphics directly without those local directories.
 

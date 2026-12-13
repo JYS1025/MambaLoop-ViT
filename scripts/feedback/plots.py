@@ -162,37 +162,43 @@ def effects(d, out):
             summary = load(results)
             for ref in ("base", "direct"):
                 record = summary["comparisons"]["loop_minus_" + ref]
-                group.append((ref.title(), str(seed), record))
+                group.append((ref.title(), str(seed), BODY if ref == "base" else VIOLET, record))
         entry = d / "entry" / sub / "summary.json"
         if entry.exists():
-            group.append(("Entry", "42", load(entry)["comparisons"]["loop_minus_entry"]))
+            group.append(("Entry", "42", STEEL, load(entry)["comparisons"]["loop_minus_entry"]))
         rows.append((title, note, group))
-    n = len(rows[0][2])
-    assert n == len(rows[1][2])
-    height = 167 + 2 * n * 19
-    p = Plot(out / "effects", "Effect of a second pass relative to each control", height)
-    p.text(
-        7,
-        36,
+    effect_plot(
+        out / "effects",
+        rows,
+        "Effect of a second pass relative to each control",
         "Each point shows Loop minus the named control. Bars give paired 95% intervals from 5,000 image resamples.",
-        8.3,
-        BODY,
+        "Accuracy differences are in percentage points. Intervals condition on each fitted model. Base is the frozen K=1 model.",
+        "Direct corrects the first output. Entry corrects the input using early features. All heads use the same training questions.",
     )
+
+
+def effect_plot(path, rows, title, legend, note1, note2):
+    """Share scales between groups and retain the numeric estimate beside each interval."""
+    height = 121 + sum(23 + 19 * len(group) for _, _, group in rows)
+    p = Plot(path, title, height)
+    p.text(7, 36, legend, 8.3, BODY)
     p.text(7, 59, "Control", 8.8, INK, "b")
-    p.text(71, 59, "Seed", 8.8, INK, "b", "right")
+    if any(seed for _, _, group in rows for _, seed, _, _ in group):
+        p.text(71, 59, "Seed", 8.8, INK, "b", "right")
     panels = [
         ("accuracy_pp", "(a)  Accuracy (pp)", "Higher favors Loop", 91, 231, 4),
         ("nll", "(b)  Answer NLL", "Lower favors Loop", 301, 443, 5),
     ]
     scales = []
     for key, heading, subtitle, x0, x1, _ in panels:
-        extent = max(abs(bound) for _, _, g in rows for _, _, r in g for bound in r[key]["ci95"])
+        extent = max(abs(bound) for _, _, g in rows for *_, r in g for bound in r[key]["ci95"])
         unit = 0.1 if key == "accuracy_pp" else 0.001
         scales.append(math.ceil((extent + 0.01 * unit) / (2 * unit)) * 2 * unit)
         p.text(x0, 59, heading, 9.6, INK, "b")
         p.text(x1 + 45, 59, subtitle, 8.2, BODY, align="right")
     offset = 68
-    for group_title, note, group in rows:
+    for index, (group_title, note, group) in enumerate(rows):
+        n = len(group)
         p.rect(7, offset, 490, 17, FAINT)
         p.text(11, offset + 11.5, group_title, 8.7, INK, "b")
         p.text(493, offset + 11.5, note, 8.2, BODY, align="right")
@@ -209,16 +215,16 @@ def effects(d, out):
                     0.65 if i == 2 else 0.45,
                     (1.6, 1.8) if i == 2 else (),
                 )
-                if offset > 68:
+                if index == len(rows) - 1:
                     digits = 1 if key == "accuracy_pp" else 3
                     value = (i - 2) * end / 2
                     label = f"{value:+.{digits}f}".replace("-", "−") if i != 2 else "0"
                     p.text(x, start + 19 * n + 12, label, 7.65, BODY, align="center")
-        for j, (reference, seed, metrics) in enumerate(group):
+        for j, (reference, seed, col, metrics) in enumerate(group):
             y = start + j * 19 + 9.5
-            col = {"Base": BODY, "Direct": VIOLET, "Entry": STEEL}[reference]
             p.text(11, y + 3, reference, 8.6, col, "b")
-            p.text(68, y + 3, seed, 8.3, BODY, align="right")
+            if seed:
+                p.text(68, y + 3, seed, 8.3, BODY, align="right")
             for (key, _, _, x0, x1, prec), end in zip(panels, scales, strict=True):
                 values = metrics[key]
                 lo, hi, avg = [
@@ -232,20 +238,8 @@ def effects(d, out):
                 p.text(x1 + 48, y + 3, s, 8.4, col, "b", "right")
             p.line(7, y + 9.5, 497, y + 9.5, LIGHT, 0.4)
         offset = start + 19 * n + 6
-    p.text(
-        7,
-        height - 19,
-        "Accuracy differences are in percentage points. Intervals condition on each fitted model. Base is the frozen K=1 model.",
-        8,
-        BODY,
-    )
-    p.text(
-        7,
-        height - 7,
-        "Direct corrects the first output. Entry corrects the input using early features. All heads use the same training questions.",
-        8,
-        BODY,
-    )
+    p.text(7, height - 19, note1, 8, BODY)
+    p.text(7, height - 7, note2, 8, BODY)
     p.save()
 
 

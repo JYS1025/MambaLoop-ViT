@@ -4,9 +4,7 @@ import statistics as st
 from pathlib import Path
 
 import numpy as np
-import matplotlib
-matplotlib.use('Agg')
-import matplotlib.pyplot as plt
+import plot_diagnostics
 
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'reports/lora_diagnosis'
@@ -46,27 +44,8 @@ summary={'contrasts_vs_k3_native':contrasts,'gradient_probes':grad,'memory':{
     name:{k:value[k] for k in ['status','trainable_parameters','target_linears','memory','parameters_unchanged']} for name,value in memory.items()}}
 (OUT/'summary.json').write_text(json.dumps(summary,indent=2)+'\n')
 
-variant_labels={'k1_native':'K1 native','k3_native':'K3 native','k3_one_third_all':'K3 LoRA x1/3',
-                'k3_first_pass_only':'K3 first-pass LoRA','k3_extra_passes_only':'K3 extra-pass LoRA'}
-fig,axes=plt.subplots(1,3,figsize=(15,5),layout='constrained')
-keys=list(variant_labels)
-values=[x['variants'][key]['answer_nll'] for key in keys]
-axes[0].barh(list(variant_labels.values()),values,color=['#2463a6','#d66b20','#999999','#999999','#999999'])
-axes[0].axvline(native['answer_nll'],color='#d66b20',linestyle='--',lw=1)
-for i,v in enumerate(values):axes[0].text(v+.005,i,f'{v:.4f}',va='center',fontsize=9)
-axes[0].set(title='Frozen-checkpoint interventions (dev 1K)',xlabel='Answer NLL (lower is better)',xlim=(0,max(values)*1.2))
-selected=[r for r in counts_json['configurations'] if r['rank']==8 and r['scope'] in ['shared_attention','shared_attention_mlp','all_vision_attention','all_vision_attention_mlp']]
-axes[1].barh(['Shared attention','Shared attention + MLP','All attention','All attention + MLP'],[r['parameters']/1e6 for r in selected],color='#2463a6')
-axes[1].set(title='Scope changes at the same rank r=8',xlabel='Trainable parameters (millions)')
-names=['current','shared_rank32','all_blocks']
-axes[2].bar(['Current r8','Shared r32','All blocks r8'],[memory[n]['memory']['peak_reserved_gib'] for n in names],color=['#d66b20','#7a9cbb','#2463a6'])
-axes[2].axhline(16,color='#888888',ls='--',label='Conservative allocator target')
-axes[2].set(title='Backward memory: 2 concurrent B1 graphs',ylabel='Peak reserved VRAM (GiB)',ylim=(0,18))
-axes[2].legend(fontsize=8)
-fig.suptitle('LoRA diagnosis: implementation, strength and adaptation scope\nRead-only diagnostics; FP32 vision / NF4 frozen decoder; no optimizer updates',fontsize=13)
-fig.savefig(OUT/'diagnostic_figure.png',dpi=220)
-fig.savefig(OUT/'diagnostic_figure.pdf')
-plt.close(fig)
+keys = list(plot_diagnostics.LORA)
+plot_diagnostics.lora(OUT, summary, plot_diagnostics.lora_inputs(x, counts_json))
 
 audits=x['audits']
 scaling_table='\n'.join(f"  {key:24s} NLL={x['variants'][key]['answer_nll']:.6f}, delta_vs_native_K3={contrasts[key]['difference_a_minus_b']:+.6f}, CI95={contrasts[key]['ci95']}" for key in keys)
