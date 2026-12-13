@@ -1,0 +1,192 @@
+{
+  "models": {
+    "base": {
+      "vision_ms": {
+        "mean": 48.36046003038064,
+        "median": 45.34170776605606,
+        "p90": 65.90773425996304
+      },
+      "generation_ms": {
+        "mean": 352.77464491082355,
+        "median": 332.5471580028534,
+        "p90": 425.7795423269274
+      },
+      "vision_gflop_partial": {
+        "mean": 346.40749363199996,
+        "median": 352.10133504,
+        "p90": 352.10133504
+      },
+      "answer_tokens": {
+        "mean": 4.078125,
+        "median": 4.0,
+        "p90": 4.0
+      }
+    },
+    "direct": {
+      "vision_ms": {
+        "mean": 47.87017308990471,
+        "median": 46.64459731429815,
+        "p90": 49.38465803861618
+      },
+      "generation_ms": {
+        "mean": 334.4073435582686,
+        "median": 323.29810224473476,
+        "p90": 364.82399981468916
+      },
+      "vision_gflop_partial": {
+        "mean": 346.869261264,
+        "median": 352.566239232,
+        "p90": 352.575227904
+      },
+      "answer_tokens": {
+        "mean": 4.078125,
+        "median": 4.0,
+        "p90": 4.0
+      }
+    },
+    "loop": {
+      "vision_ms": {
+        "mean": 63.72689813724719,
+        "median": 60.97604427486658,
+        "p90": 67.45074838399887
+      },
+      "generation_ms": {
+        "mean": 353.89191572903655,
+        "median": 338.00262212753296,
+        "p90": 381.29023034125566
+      },
+      "vision_gflop_partial": {
+        "mean": 459.653743568,
+        "median": 467.20705331199997,
+        "p90": 467.216041984
+      },
+      "answer_tokens": {
+        "mean": 4.078125,
+        "median": 4.0,
+        "p90": 4.0
+      }
+    },
+    "mlp_direct": {
+      "vision_ms": {
+        "mean": 50.05138443084434,
+        "median": 48.13047032803297,
+        "p90": 51.98222305625677
+      },
+      "generation_ms": {
+        "mean": 339.4904991146177,
+        "median": 324.8665053397417,
+        "p90": 378.9417879655958
+      },
+      "vision_gflop_partial": {
+        "mean": 347.410523616,
+        "median": 353.115891712,
+        "p90": 353.124880384
+      },
+      "answer_tokens": {
+        "mean": 4.078125,
+        "median": 4.0,
+        "p90": 4.0
+      }
+    },
+    "mlp_loop": {
+      "vision_ms": {
+        "mean": 63.94570897100493,
+        "median": 62.50473391264677,
+        "p90": 65.88892359286547
+      },
+      "generation_ms": {
+        "mean": 354.12143854773603,
+        "median": 340.3806323185563,
+        "p90": 379.9189792945981
+      },
+      "vision_gflop_partial": {
+        "mean": 460.19500591999997,
+        "median": 467.756705792,
+        "p90": 467.765694464
+      },
+      "answer_tokens": {
+        "mean": 4.078125,
+        "median": 4.0,
+        "p90": 4.0
+      }
+    },
+    "bimamba_direct": {
+      "vision_ms": {
+        "mean": 51.95599526632577,
+        "median": 50.72114896029234,
+        "p90": 54.2298274114728
+      },
+      "generation_ms": {
+        "mean": 344.51536170672625,
+        "median": 327.53903046250343,
+        "p90": 379.0698364377022
+      },
+      "vision_gflop_partial": {
+        "mean": 347.407377504,
+        "median": 353.112696832,
+        "p90": 353.121685504
+      },
+      "answer_tokens": {
+        "mean": 4.078125,
+        "median": 4.0,
+        "p90": 4.0
+      }
+    },
+    "bimamba_loop": {
+      "vision_ms": {
+        "mean": 69.06353725935332,
+        "median": 65.01792650669813,
+        "p90": 80.35102207213642
+      },
+      "generation_ms": {
+        "mean": 375.1324284239672,
+        "median": 345.25379817932844,
+        "p90": 493.86791475117207
+      },
+      "vision_gflop_partial": {
+        "mean": 460.191859808,
+        "median": 467.753510912,
+        "p90": 467.762499584
+      },
+      "answer_tokens": {
+        "mean": 4.078125,
+        "median": 4.0,
+        "p90": 4.0
+      }
+    }
+  },
+  "heads": {
+    "feedback": "1d12dc8904a396730182e9d408ab034c0b132a80635ea1de1ca49b137de4eb54",
+    "mlp": "b0a2c141ae74e1269763c87cf3380141ddb655e78da851136cd040b22179357a",
+    "bimamba": "d30d4d595320e41aa7f9dd3ebe7b8c25fba4d13d77795b8e8da38d7b73eea805"
+  },
+  "questions": 64,
+  "warmup": 4,
+  "vision_repetitions": 3,
+  "audit": {
+    "base_adapter_sha256": "935cfa8838343474fcfad7bf54b8c3255792b4ec06996afa64c9633413a45067",
+    "base_sha256": "8d6831c1a342a2c3441cdf3dc5aba2855aad136190868f666d47450b74160250",
+    "precision": {
+      "decoder_storage": "NF4",
+      "decoder_compute": "BF16",
+      "vision": "FP32",
+      "tf32": false
+    },
+    "versions": {
+      "torch": "2.6.0+cu124",
+      "transformers": "5.22.1",
+      "peft": "0.21.0",
+      "bitsandbytes": "0.50.2"
+    },
+    "model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+    "device": "GRID A100D-20C",
+    "memory": {
+      "peak_allocated_gib": 2.996297836303711,
+      "peak_reserved_gib": 3.197265625,
+      "current_free_gib": 14.3602294921875,
+      "cuda_visible_total_gib": 19.9959716796875
+    },
+    "unchanged": true
+  },
+  "notes": "Geometry cached. Fresh image features per call. Median of synchronized vision runs. Generation includes one image encode and excludes input processing. Partial GFLOP counts dense layers, patch convolution, LoRA, vision and question attention matmuls. It excludes SSD, the Mamba depthwise convolution, elementwise work and decoder."
+}

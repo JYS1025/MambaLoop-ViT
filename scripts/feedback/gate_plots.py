@@ -79,7 +79,7 @@ def maps(folder, output):
             values = np.asarray(entry["maps"][key])
             x = 108 + 110 * j
             heat(p, x - 50, y, 100, 51, values, 1.0)
-            p.text(x, y + 62, f"{values.mean():.3f}  ±  {values.std():.3f}", 8.1, BODY, align="center")
+            p.text(x, y + 62, f"{values.mean():.5f}  ±  {values.std():.5f}", 8.1, BODY, align="center")
         p.line(7, y + 68, 497, y + 68, LIGHT, 0.5)
     p.text(7, 373, "0   Keep H", 8.6, INK, "b")
     colorbar(p, 55, 373, 123)

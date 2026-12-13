@@ -1,0 +1,29 @@
+{
+  "format": "qwen35-candidate-acceptance-v1",
+  "primary": "48e4afa352fc64ffec0618ba5ada25ea6e22429443ce6ec695c0cf030fb06da7",
+  "weights": "823018e2a8b390cd31eb2ad5dc711f9e422a5d2b0a0bf62d2daa93f8129b600d",
+  "parameters": "f1ec0da194b21c8e28a513550f60cca84d41321285ffc2176fee9da7d1cbc533",
+  "source": {
+    "feedback": "1d12dc8904a396730182e9d408ab034c0b132a80635ea1de1ca49b137de4eb54",
+    "mlp": "b0a2c141ae74e1269763c87cf3380141ddb655e78da851136cd040b22179357a",
+    "bimamba": "d30d4d595320e41aa7f9dd3ebe7b8c25fba4d13d77795b8e8da38d7b73eea805"
+  },
+  "seen": 24000,
+  "config": {
+    "d_model": 128,
+    "d_state": 64,
+    "d_conv": 4,
+    "expand": 2,
+    "headdim": 64,
+    "chunk_size": 128,
+    "use_mem_eff_path": false
+  },
+  "mlp_width": 456,
+  "runtime": {
+    "triton_f32_default": "ieee",
+    "mamba_deterministic": true,
+    "mamba_ssm": "2.3.2.post1",
+    "triton": "3.2.0",
+    "einops": "0.8.1"
+  }
+}

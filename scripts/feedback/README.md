@@ -9,6 +9,7 @@ For the Korean report, also install FontTools 4.69.1 and DejaVu Sans regular and
 ```bash
 python scripts/plot_results.py
 python scripts/feedback/plots.py
+python scripts/feedback/gate_plots.py
 FONT_DIR=/path/to/nanum/fonts python scripts/feedback/report.py
 ```
 
