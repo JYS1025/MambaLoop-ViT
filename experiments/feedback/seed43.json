@@ -1,0 +1,25 @@
+{
+  "base_checkpoint": "artifacts/window_spectral/runs/staged_100k_seed42/k1/checkpoints/samples_0100000.pt",
+  "base_sha256": "8d6831c1a342a2c3441cdf3dc5aba2855aad136190868f666d47450b74160250",
+  "data": "artifacts/feedback/data",
+  "dev": "artifacts/gqa_100k/dev.jsonl",
+  "selection_sha256": "ac7dc0b33d48ce2171bf8afa5ca51caccaea6034f2a2004642bee7a143d8ba6c",
+  "start": 12,
+  "stop": 20,
+  "width": 128,
+  "heads": 4,
+  "max_relative": 0.2,
+  "grounding_weight": 0.05,
+  "seed": 43,
+  "batch": 8,
+  "examples": 32000,
+  "lr": 0.0002,
+  "weight_decay": 0.01,
+  "warmup": 100,
+  "min_lr_ratio": 0.1,
+  "max_grad_norm": 1.0,
+  "milestones": [
+    24000
+  ],
+  "save_every": 50
+}

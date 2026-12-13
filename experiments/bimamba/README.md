@@ -1,0 +1,68 @@
+# Candidate-gated feedback on Qwen3.5-2B
+
+The [protocol](protocol.md) fixes two comparisons on the same questions. Does another call to blocks 12–19 help under a bidirectional Mamba-2 gate? Does a spatial gate improve on a closely sized patchwise MLP when both use the second pass? These contrasts use **Bi-Mamba Direct** and **MLP Loop** respectively. [The encoder measurement](probe_plan.md) evaluates the outputs before language decoding.
+
+[![The corrected input traverses the same frozen window. Mamba accepts a fraction of the resulting candidate difference.](../../results/bimamba/architecture.png)](../../results/bimamba/architecture.pdf)
+
+## How this differs from the initial proposal
+
+The [original formulation](../../docs/mamba_gated_looped_vision.pdf) proposed repeating a transformer window on its own output. We observed substantial drift under unadapted repetition. Here the Qwen3.5 tower first computes $H=F(X)$, where $X$ is the input to block 12. A small proposal network reads $X$, $H$ and the standalone question embeddings. Let $P$ denote its hidden states, $D=0.2\tanh(W_d P+b_d)$ the proposed direction and $s(\cdot)$ the per-patch RMS over channels. Both the direction weights and bias start at zero.
+
+| Method | Candidate $C$ | Total block calls |
+| --- | --- | ---: |
+| Frozen K=1 | $H$ with no gate | 24 |
+| Direct | $H+s(H)D$ | 24 |
+| Loop | $F(X+s(X)D)$ | 32 |
+
+The new acceptance network sees the **realized** candidate difference $C-H$. Its input is
+$Z=\mathrm{LN}(W[H/s(H); (C-H)/s(H)]+b+P)$. A pair of independent Mamba-2 blocks processes the restored raster sequence forward and backward. The two outputs are aligned, concatenated and projected, followed by LayerNorm and a scalar sigmoid readout. Each patch in the original Qwen order then receives $H+G(C-H)$. The merger and decoder run once. There is no image-dependent state carried across samples. In this study K=2 always means two visits to the selected eight blocks.
+
+The proposal comes from [the first feedback study](../feedback/README.md). That study applies a localization gate **before** the candidate. Here an auxiliary patch classifier provides the same supervision to the shared representation while the acceptance readout learns through the answer-token loss. The MLP comparator replaces the two scans with independent 128→456→128 GELU projections. Every other trainable component has the same initialization. The first output of every model equals the frozen reference. After training, bypassing the modules recovers that reference.
+
+## Dependencies and inference
+
+The core project and CPU tests do not load any Mamba kernels. The tested optional environment uses CPython 3.12, Linux x86-64, PyTorch 2.6.0+cu124 with the old C++ ABI and Triton 3.2.0. Start from the [project environment](../../README.md#reproduce-training). Install the two optional wheels separately. The [installer](../../scripts/install_mamba2.py) checks SHA-256 before installation and uses no dependency resolver. The source is the official [state-spaces/mamba release](https://github.com/state-spaces/mamba/releases/tag/v2.3.2.post1). It requires no changes to Transformers. The experiment uses PyTorch's depthwise convolution and the official SSD kernels with `use_mem_eff_path=False`. Leave the optional `causal-conv1d` extension out of this environment.
+
+```bash
+python scripts/install_mamba2.py
+export PYTHONPATH="$PWD:$PWD/src:$PWD/artifacts/bimamba/packages"
+export CUBLAS_WORKSPACE_CONFIG=:4096:8 TOKENIZERS_PARALLELISM=false
+export TRITON_F32_DEFAULT=ieee MAMBA_DETERMINISTIC=1
+python -m experiments.bimamba.inference image.jpg "What is on the table?" \
+  --bundle suite --model-path artifacts/checkpoints/Qwen3.5-2B --arm all
+```
+
+The bundle is the extracted adapter suite, including `acceptance.json` and `acceptance.safetensors`. The original Qwen folder must include the revision metadata from the project downloader. The `all` option prints seven answers in one process. To answer once, specify `bimamba_loop`, `bimamba_direct`, `mlp_loop`, `mlp_direct`, `loop`, `direct` or `base`. The original three choices and the two MLP paths can also load without Mamba. Inputs are limited to one local still image and one question. No annotation files are used in this path.
+
+### Why the installer loads a subset
+
+The official wheel labeled for the old C++ ABI imports an unrelated Mamba-1 CUDA binary at package startup. On the experiment host the binary expected a C++11 string symbol in `c10::Warning` that the pinned PyTorch library did not provide. The installer extracts the official Mamba-2 implementation and its Python/Triton dependencies, retaining their license. A local top-level initializer exposes only `Mamba2`. All 20 source files under that initializer match the wheel byte for byte. The pinned PyTorch installation stays unchanged. This dedicated directory supports the gate experiment only.
+
+## Reproduce training and evaluation
+
+The training path assumes the original frozen 100K PiSSA base, its initialization cache, matching GQA files and the [first feedback study](../feedback/README.md) with its selected 24K heads. Run the first study's independent image preparation before the additional reserve. The extra exported controls also require the completed seed-43 and Entry runs. The paths and checksums target this study. Independent runs need their own directories and input checksums.
+
+```bash
+python -m experiments.bimamba.prepare --prior artifacts/feedback/extra_images \
+  --target artifacts/bimamba/data
+python -m experiments.feedback.prompt_audit reserve --data artifacts/bimamba/data \
+  --output artifacts/bimamba/reserve_inputs.json
+python -m experiments.bimamba.preflight
+lengths="166 165 167 169 168 170 162 171 163 164 161 172 173 174 175 176 180 179 177 181 160"
+python -m experiments.bimamba.train bimamba --replay $lengths
+python -m experiments.bimamba.train mlp --replay $lengths
+python -m experiments.bimamba.evaluate dev
+python -m experiments.bimamba.portable
+python -m experiments.bimamba.profile
+python -m experiments.bimamba.profile --bundle artifacts/bimamba/suite
+python -m experiments.bimamba.evaluate reserve
+python -m experiments.bimamba.probe
+```
+
+* Each training process updates a pair of heads independently with the same 24,000 questions, order, learning rates and fixed optimizer budget. Leave the 32K schedule unchanged. The first run's validation selection does not select any of these four heads.
+* The training script saves the latest optimizer and RNG states every 50 updates. Use `--resume` with the same method for recovery. Omit `--replay` for ordinary forward and backward calls. The decoder remains frozen and differentiable. Exact-shape replay checks both losses and visual gradients against the native decoder.
+* The GPU preflight checks independence and causality in both directions on 143 positions spanning a 128-position chunk boundary. It compares outputs and derivatives to an explicit recurrent reference, checks exact initialization through the native merger, then fits one example for eight updates per path. The separate CPU unit tests exercise non-square patch layouts, the 2×2 merge permutation, head gradients and paired statistics.
+* The dev check uses the first study's unchanged references and a fixed intervention on each candidate. The reserve evaluation compares all seven models on the **same** 16,346 questions from 1,304 remaining validation images. Whole-image bootstrap resampling preserves question clusters. Greedy exact match strips outer whitespace. Mean answer NLL is the mean of per-question answer-token cross-entropies. These are project subset metrics.
+* Use `--resume` with the original shard size for an interrupted evaluation. Completed shards store numerical scores only. The same-image diagnostic runs after VQA. Its masks include annotated entities from questions and short answers. They enter only the probe fit or scoring stages.
+
+For the numerical audit use `python -m experiments.bimamba.verify` from the project root with NumPy and both sets of released results. The audit checks recorded predictions, comparisons, sample identities, training traces and summary calculations. It cannot reproduce CUDA predictions from the numerical files alone.

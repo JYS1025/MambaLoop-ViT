@@ -1,0 +1,9 @@
+# Can reapplying the gate at the window exit retain spatial selectivity?
+
+This exploratory inference change follows the 1K development diagnostics and precedes the reserved evaluations. On the validation masks, Loop showed a positive foreground minus background gate difference but a smaller spatial contrast in the relative change at the merger than Direct. Different head weights and residual sizes confound a comparison of their magnitudes. Test a change within each checkpoint.
+
+Let H be the original window output and U the adapted window output of either method. Define D = U − H. Use the trained patch gate G from that same branch to change the distribution of the correction at the window exit. The output sent to the original tail is H + (G ⊙ D) ||D||_F / ||G ⊙ D||_F. Return H for zero delta. Use the original U for a uniform gate. This retains the Frobenius norm over all patches and channels in an image, not the correction at each patch. It is applied after the original bounded feedback operation. There is no additional training or hyperparameter sweep.
+
+Use the main seed and checkpoint for all cases. Compare the modified Loop with standard Loop, Direct, modified Direct, and a rotated exit gate on Loop. Reuse the exact unmodified baselines from the same questions after checking the window code on every grid. Report answer NLL and exact match. On development also measure foreground minus background differences in relative merged-token change from Base, reusing the diagnostics masks. No masks enter the model. A stronger spatial contrast alone does not establish any answer improvement.
+
+Only if the modified Loop both reduces development NLL and improves exact match against each of standard Loop, Direct and modified Direct, evaluate this extension on the 8K test-dev questions. Keep that choice fixed before the reserved comparisons. The primary trial and its initialization check stay unchanged.

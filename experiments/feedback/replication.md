@@ -1,0 +1,7 @@
+# Additional evaluation on previously unused images
+
+The original test-dev experiments and the main reserved test use the same pool of 386 images, with different questions. The extra check estimates performance on different images. It keeps the original primary outcome and [selection protocol](protocol.md). Results are reported separately.
+
+Take 8,000 additional images in the balanced GQA validation source. Exclude prior train, development and test-dev image IDs, question IDs and image SHA-256 digests. Retain one question per image. Rank images by SHA-256 of `feedback-unseen-v1/` plus the image ID and choose the question of lowest SHA-256 of `feedback-unseen-question-v1/` plus the question ID. Skip byte-identical images in that order. The rule uses no labels, difficulty scores or predictions. This produces an image-weighted subset of the official validation data, separate from the project's 1,000-question selection set. It is not an official benchmark score.
+
+Use the same validation-selected Base, Direct and Loop comparison, prompts, pixel limit, precision and decoder as in the original protocol. Report all three, regardless of the main results. Evaluate the extra image set only after locking the development choices. Use the paired whole-image bootstrap and both accuracy intervals from the main experiment. Interpret this as an additional generalization check, conditional on the same training seed. Never pool the two assessment sets, choose a model from either, or claim that these images were unseen by the original model's pretraining.

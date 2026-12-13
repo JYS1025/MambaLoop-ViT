@@ -1,0 +1,15 @@
+{
+  "prior_image_check_sha256": "a599adb5ca2cbe9f287e1c75371ad3288bb0b01302a6ffca32affe1415d928af",
+  "source_sha256": "2f675643c0cfffe0485dbae0c0c0dfc16b547443309a98544502bc1ae87c0779",
+  "plan_sha256": "16de873598f48efdf33c67d8b42c5b193a686360922a9dc4d9f1b04ff0df7c7a",
+  "manifest_sha256": "2ba2031dbf78dab3ad9c088883545e15dfd2d458968b3a93f34decb3854e815d",
+  "questions": 16346,
+  "images": 1304,
+  "id_order_sha256": "85fe1074abf888ff2dcd4055a212ff5d8326ee10f8ffa3f4715bb272b64a476b",
+  "content_set_sha256": "b0c5a7dfa9f207302747e47bcee00bd5753700c148c29e703f60d3374c93b21a",
+  "disjoint": [
+    "question_id",
+    "image_id",
+    "image_sha256"
+  ]
+}

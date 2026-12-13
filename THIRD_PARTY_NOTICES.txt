@@ -11,3 +11,34 @@ HuggingFace Inc. team as copyright holders. Modifications add shared-group
 depth recurrence, token-wise LSTM-generated update gates, independent per-image
 state, optional activation checkpointing, and diagnostics. The upstream clone
 under third_party/transformers is unmodified and retains its original notices.
+
+Additional Qwen3.5 integration
+The Qwen position preparation and calls to existing decoder layers in
+experiments/feedback/runtime.py and experiments/feedback/replay.py follow
+the pinned Transformers implementation listed above. The changes expose a
+second pass through existing vision blocks and exact-shape decoder replay
+with activation checkpointing. The code in experiments/feedback/spatial_feedback.py
+converts between Qwen's patch order and row-major tensors for resampling.
+The development-only intervention in experiments/feedback/transport.py
+follows the same Qwen3.5 block residual structure. Its modified branch can
+hold an attention or feed-forward output at its first-pass value.
+
+The optional local adapter export uses Qwen/Qwen3.5-2B, Qwen Team,
+revision 15852e8c16360a2fea060d615a32b45270f8a8fc.
+Model card: https://huggingface.co/Qwen/Qwen3.5-2B
+The adaptation includes PiSSA factors, visual LoRA weights trained on GQA
+and two further feedback modules. The base model is loaded separately.
+The adapter exporter includes a copy of the Apache License 2.0.
+
+Optional gate runtime
+The candidate-gating experiment calls the official state-spaces/mamba
+Mamba-2 implementation (v2.3.2.post1) and einops 0.8.1. The external
+packages are installed separately and retain their upstream licenses.
+The dedicated installer exposes only Mamba2 at the top level. It extracts
+the unmodified Mamba-2 and Triton modules and the upstream license without
+loading the legacy selective-scan extension.
+https://github.com/state-spaces/mamba/releases/tag/v2.3.2.post1
+https://github.com/arogozhnikov/einops
+The exported control suite also includes a one-pass input correction,
+a second feedback initialization and, when present, the four candidate
+acceptance heads. Base Qwen weights and GQA examples are excluded.
