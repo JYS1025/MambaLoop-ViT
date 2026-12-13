@@ -8,13 +8,30 @@
 
 The [old attention-only 100K comparison](../README.md) showed a 2.05 percentage point deficit for K=3 on 2,000 test-dev questions. The original K=1 and K=3 checkpoints each trained their own adapters. Under the later all-vision PiSSA configuration, naive K=2 reached 68.3% on development versus 69.3% for K=1. The earlier [GRU measurements](../gate_k2/) indicated very little spatial variation in the learned gates.
 
-This experiment freezes that 100K K=1 PiSSA model. The question-conditioned residual head has 738,817 parameters in each trainable condition. X enters the eight shared blocks 12–19 and H is their output. The unmodified **Base** passes H on. **Direct** adds a small correction to H and **Loop** adds the correction to X before running the same blocks again. Each correction is bounded by 20% of the norm of its input patch. Direction weights and biases start at zero. Both models match the frozen reference before training. The gated heads have identical initialization within each pair. Reverting to Base needs no retraining.
+This experiment freezes that 100K K=1 PiSSA model. The question-conditioned residual head has 738,817 parameters in each trainable condition. X enters the eight shared blocks 12–19 and H is their output. The unmodified **Base** passes H on. **Direct** adds a small correction to H and **Loop** adds the correction to X before running the same blocks again. Each correction is bounded by 20% of the norm of its input patch. The bias-free direction projection starts at zero. The location readout starts with zero weights and bias. Both models match the frozen reference before training. The gated heads have identical initialization within each pair. Reverting to Base needs no retraining.
 
 The first pair used 32,000 additional GQA training questions on images from the project's training split. Each update accumulated eight questions in the same order. All vision weights and calculations stay FP32 with TF32 off. The frozen language model uses NF4 weights and BF16 compute. The loss includes answer-token cross-entropy and a 0.05-weighted patch localization loss, available for 28,880 of the 32,000 questions. The annotations reference objects in the question or answer. At inference the model only sees the image and question. The input audit compares the pixels, masks and tokens against the single-image inference function.
 
 Selection minimized the two arms' mean development NLL at a **common** step among 2K, 8K, 16K, 24K and 32K. The minimum occurred at 24K. Neither held-out set entered selection. A second pair used seed 43 for the head initialization and stopped at the fixed 24K step with the original schedule. Both pairs share the same pretrained and SFT weights, data and order.
 
 ![Development loss, training loss and gate behavior](training.png)
+
+### Does a trained model actually use the extra passes?
+
+The [Korean diagnostic report](history/loop_mechanism_ko.pdf) separates changing inference depth at fixed weights from training separate models at each depth. All interventions below use the same 1,000 development questions on 930 images. The [design](history/design.md) and [per-question scores](history/greedy/) document the conditions. A positive difference favors the second setting in the row.
+
+| Checkpoint | Inference change | Exact match | Difference in points, paired 95% interval |
+| --- | --- | ---: | ---: |
+| Attention K=1 (`ak1`) | One pass → three | 70.1 → 64.0% | −6.1 [−8.51, −3.70] |
+| Attention K=3 (`ak3`) | One pass → three | 63.9 → 67.1% | +3.2 [+0.70, +5.72] |
+| PiSSA K=1 (`pk1`) | One pass → two | 69.3 → 66.8% | −2.5 [−4.47, −0.50] |
+| PiSSA K=2 (`pk2`) | One pass → two | 68.1 → 68.3% | +0.2 [−1.78, +2.07] |
+| GRU K=2 (`gk2`) | Constant gate → learned | 69.6 → 69.5% | −0.1 [−0.50, +0.30] |
+| GRU K=3 (`gk3`) | Constant gate → learned | 69.8 → 69.6% | −0.2 [−0.80, +0.30] |
+
+The K=3 attention model recovered 32 correct answers on net by using all three passes. The separately trained K=1 model still answered 30 more questions correctly. The GRU control used a constant gate of sigmoid(−2) at each extra pass. At K=2 it reproduced 991 of the 1,000 learned-gate answers. These [paired changes](history/greedy/contrasts.csv) resample images 5,000 times.
+
+[Aligning the merged tokens](history/alignment/generated_contrasts.csv) to the one-pass reference using ridge regression on paired training images raised unadapted K=3 accuracy from 38.4% to 57.6%. After training, the same intervention moved attention K=3 from 67.1% to 67.4% and PiSSA K=2 from 68.3% to 65.3%. This supports a mismatch at the decoder input before adaptation. The trained models show no consistent benefit from this map. The [visual probes](history/boxes/probe_contrasts.csv) test separate aspects of object, color and spatial information. These exploratory results motivated retaining the original window input in the feedback models below.
 
 ## Exact match
 

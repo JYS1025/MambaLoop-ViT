@@ -66,9 +66,9 @@ visual_tokens = original_merger(E_post(H))
 
 At K=2 the gate runs once. At K=3 it can use memory from the previous refinement. The implementation preserves Qwen's native position metadata and restores token order at the gate boundary.
 
-For the trained K=2 checkpoint the gate mean was **0.1166** across 481,152 tokens. Bypassing the extra pass at inference kept 968 of 1,000 answers unchanged and reduced accuracy from 69.5% to 69.1%. Replacing the learned gate with the constant `sigmoid(−2)` preserved 127 of 128 answers on a fixed subset. A separately trained constant-gate control under the same PiSSA setup would help isolate learned selectivity.
+For the trained K=2 checkpoint the gate mean was **0.1166** across 481,152 tokens. Bypassing the extra pass at inference kept 968 of 1,000 answers unchanged and reduced accuracy from 69.5% to 69.1%. Replacing the learned gate with the constant `sigmoid(−2)` preserved 127 of 128 answers in the pilot and [991 of 1,000 on the full development set](results/feedback/history/greedy/scores.csv). A separately trained constant-gate control under the same PiSSA setup would help isolate learned selectivity.
 
-[Intervention data](results/gate_k2/) · [Gate distributions](results/gate_k2/distribution.png) · [Analysis in Korean](reports/gru_gating/gate_collapse_100k/analysis_ko.txt)
+[Fixed-weight comparisons](results/feedback/README.md#does-a-trained-model-actually-use-the-extra-passes) · [Diagnostic report in Korean](results/feedback/history/loop_mechanism_ko.pdf) · [Intervention data](results/gate_k2/) · [Gate distributions](results/gate_k2/distribution.png) · [Analysis in Korean](reports/gru_gating/gate_collapse_100k/analysis_ko.txt)
 
 ## Inspect the data without a GPU
 
