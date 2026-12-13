@@ -15,7 +15,7 @@ from .controls import EXTRA
 from .data import DEFAULT, configuration, records
 from .entry import Entry
 from .evaluate import selection
-from .inference import generate, inputs
+from .inference import check_decoding, generate, inputs
 from .portable import DEFAULT_MODEL
 from .predict import selected_model
 from .runtime import cuda_batch
@@ -63,11 +63,7 @@ def check(cfg, args):
                 else:
                     v = engine.merge(observed, q, head, arm)[0]
                 tokens = generate(engine, head, arm, q, gpu)
-                guess = proc.tokenizer.decode(tokens, skip_special_tokens=True).strip()
-                if len(tokens) != int(prior[key][name + "_tokens"]) or int(guess == row["answer"]) != int(
-                    prior[key][name + "_correct"]
-                ):
-                    raise ValueError("Original generation metrics changed")
+                check_decoding(proc.tokenizer, tokens, name, row["answer"], prior[key])
                 results[key][name] = {
                     "features": parameter_hash({"merged": v}),
                     "tokens": object_hash(tokens),

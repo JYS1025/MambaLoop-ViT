@@ -191,6 +191,36 @@ def test_image_cluster_bootstrap_and_effects():
         summarize([{**rows[0], "mlp_direct_gate": float("nan")}])
 
 
+@pytest.mark.parametrize("arm", ["direct", "loop", "mlp_direct", "mlp_loop"])
+def test_generation_uses_the_same_image_features_as_profiling(arm):
+    from experiments.bimamba.inference import conditioned, encode
+    from experiments.feedback.runtime import Encoder
+
+    blocks, window, seen, words, grid = case()
+    vision = SimpleNamespace(
+        config=None,
+        spatial_merge_size=2,
+        dtype=torch.float32,
+        device="cpu",
+        blocks=blocks,
+        merger=nn.Linear(8, 8),
+    )
+    trunk = SimpleNamespace(visual=vision, get_input_embeddings=lambda: nn.Embedding.from_pretrained(words))
+    engine = Encoder.__new__(Encoder)
+    engine.vision, engine.window, engine.model = vision, window, SimpleNamespace(model=trunk)
+    engine.observe = lambda *_: seen
+    head = model.Head(8, 12, "mlp") if arm in HEADS else Feedback(8, 12)
+    with torch.no_grad():
+        getattr(head, "proposal", head).direction.weight.normal_(std=0.05)
+        ids, pixels = torch.arange(len(words)), seen.entry
+        expected = encode(engine, head, arm, ids, grid, pixels)
+        with conditioned(engine, head, arm, ids) as wrapper:
+            output = wrapper.model.visual(pixels, torch.tensor([grid]))
+        assert torch.equal(expected, output.pooler_output)
+        assert not torch.equal(expected, vision.merger(blocks[-1](seen.first, **seen.metadata)))
+        assert trunk.visual is vision
+
+
 def test_conditioned_vision_restored_even_after_error():
     from experiments.bimamba.inference import conditioned
 

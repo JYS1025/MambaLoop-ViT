@@ -13,9 +13,9 @@ from torch import nn
 from looped_vision.trainer import atomic_json
 from looped_vision.training import memory_snapshot
 
+from . import inference
 from .data import DEFAULT, configuration, records
 from .evaluate import heads_for, selection, tag, write_csv
-from .inference import generate
 from .runtime import Questions, cuda_batch, load
 from .train import ARMS
 
@@ -72,31 +72,29 @@ def describe(samples, names):
     return out
 
 
-def benchmark(engine, dataset, heads, step, limit, warmup, repetitions, cap):
-    paths = ("base", *ARMS)
+def benchmark(engine, dataset, heads, args, cap, *, runner=inference, prior=None, flops="vision_gflop"):
+    """Time independent image encodes, rotating the first method after each example."""
+    paths = ("base", *heads)
     counts = {}
     rows = []
     nblocks = len(engine.vision.blocks)
     extra = engine.window.stop - engine.window.start
     d = engine.vision.config.hidden_size
-    for j in range(-warmup, limit):
+    for j in range(-args.warmup, args.limit):
         # Warm with the end of dev. Time the first examples in manifest order.
         item = dataset[j]
         prompt = cuda_batch(item["prompt"])
         q = item["question_ids"].cuda()
-        grid = item["profile"]["image_grid_thw"][0]
+        grid = tuple(item["profile"]["image_grid_thw"][0])
         pixels = prompt["pixel_values"]
         n, m = len(pixels), len(q)
         if "labels" in prompt or n != grid[1] * grid[2]:
             raise ValueError("Bad timing inputs")
-        for arm in paths[j % 3 :] + paths[: j % 3]:
-            head = heads.get(tag(step, arm))
-
-            def forward(arm=arm, head=head, pixels=pixels, grid=grid, q=q):
-                start = engine.observe(pixels, grid)
-                return engine.merge(start, q, head, arm)[0]
-
-            visits = nblocks + (extra if arm == "loop" else 0)
+        offset = j % len(paths)
+        for arm in paths[offset:] + paths[:offset]:
+            head = heads.get(arm)
+            forward = partial(runner.encode, engine, head, arm, q, grid, pixels)
+            visits = nblocks + (extra if arm.endswith("loop") else 0)
             key = (arm, n, m)
             if key not in counts:
                 with count_linears(engine.vision, head) as numbers:
@@ -104,10 +102,15 @@ def benchmark(engine, dataset, heads, step, limit, warmup, repetitions, cap):
                 # Dense QK and AV products in the ViT and word attention.
                 score_ops = 4 * n * n * d * visits
                 if head is not None:
-                    score_ops += 4 * n * m * head.width
+                    score_ops += 4 * n * m * getattr(head, "proposal", head).width
                 counts[key] = (sum(numbers) + score_ops) / 1e9
-            vision = [synchronized_ms(forward)[0] for _ in range(repetitions)]
-            elapsed, tokens = synchronized_ms(partial(generate, engine, head, arm, q, prompt, cap))
+            vision = [synchronized_ms(forward)[0] for _ in range(args.repetitions)]
+            elapsed, tokens = synchronized_ms(partial(runner.generate, engine, head, arm, q, prompt, cap))
+            if prior is not None:
+                ref = prior[item["id"]]
+                inference.check_decoding(
+                    dataset.processor.tokenizer, tokens, arm, dataset.records[j]["answer"], ref
+                )
             if j >= 0:
                 rows.append(
                     {
@@ -117,14 +120,14 @@ def benchmark(engine, dataset, heads, step, limit, warmup, repetitions, cap):
                         "patches": n,
                         "words": m,
                         "blocks": visits,
-                        "vision_gflop": counts[key],
+                        flops: counts[key],
                         "vision_ms": float(np.median(vision)),
                         "generation_ms": elapsed,
                         "answer_tokens": len(tokens),
                     }
                 )
         if (j + 1) % 16 == 0:
-            print("timing", j + 1, "of", limit, flush=True)
+            print("timing", j + 1, "of", args.limit, flush=True)
     return rows
 
 
@@ -137,9 +140,8 @@ def run(cfg, args):
     with load(cfg) as (engine, proc, base, audit), torch.inference_mode():
         heads, hashes = heads_for(engine, cfg, args.run, [step])
         ds = Questions(samples, proc, base)
-        rows = benchmark(
-            engine, ds, heads, step, args.limit, args.warmup, args.repetitions, base["max_new_tokens"]
-        )
+        selected = {arm: heads[tag(step, arm)] for arm in ARMS}
+        rows = benchmark(engine, ds, selected, args, base["max_new_tokens"])
         audit.update(device=torch.cuda.get_device_name(0), memory=memory_snapshot(torch.device("cuda")))
     summary = {
         name: describe(

@@ -40,7 +40,21 @@ def inputs(processor, base, path, question):
     return dict(batch), ids
 
 
+def check_decoding(tokenizer, tokens, arm, answer, expected):
+    guess = tokenizer.decode(tokens, skip_special_tokens=True).strip()
+    if len(tokens) != int(expected[arm + "_tokens"]) or int(guess == answer) != int(
+        expected[arm + "_correct"]
+    ):
+        raise ValueError("Native generation changed")
+
+
+def encode(engine, head, arm, ids, grid, pixels):
+    return engine.merge(engine.observe(pixels, grid), ids, head, arm)[0]
+
+
 class ConditionedVision(nn.Module):
+    arms = ("direct", "loop", "entry")
+
     def __init__(self, engine, head, arm, question_ids):
         super().__init__()
         self.engine = engine
@@ -52,6 +66,21 @@ class ConditionedVision(nn.Module):
         self.dtype = engine.vision.dtype
         self.device = engine.vision.device
 
+    def hidden(self, pixels, grid):
+        engine = self.engine
+        if self.arm == "entry":
+            from .entry import Entry
+
+            control = Entry(engine)
+            x = control.observe(pixels, grid)
+            return control.hidden(x, self.question_ids, self.head)[0]
+        x = engine.observe(pixels, grid)
+        question = engine.model.model.get_input_embeddings()(self.question_ids).float()
+        update, _ = self.head(x.entry, x.first, question)
+        return apply_feedback(
+            engine.vision.blocks, x.entry, x.first, x.metadata, engine.window, update, self.arm
+        )
+
     def forward(self, hidden_states, grid_thw, return_dict=True, **kwargs):
         if grid_thw.shape != (1, 3) or self.question_ids.ndim != 1:
             raise ValueError("Feedback requires a single still image and a single question")
@@ -60,19 +89,7 @@ class ConditionedVision(nn.Module):
         engine = self.engine
         grid = tuple(grid_thw[0].tolist())
         with torch.autocast(device_type=hidden_states.device.type, enabled=False):
-            if self.arm == "entry":
-                from .entry import Entry
-
-                control = Entry(engine)
-                x = control.observe(hidden_states, grid)
-                last, _, _ = control.hidden(x, self.question_ids, self.head)
-            else:
-                x = engine.observe(hidden_states, grid)
-                question = engine.model.model.get_input_embeddings()(self.question_ids).float()
-                update, _ = self.head(x.entry, x.first, question)
-                last = apply_feedback(
-                    engine.vision.blocks, x.entry, x.first, x.metadata, engine.window, update, self.arm
-                )
+            last = self.hidden(hidden_states, grid)
             output = BaseModelOutputWithPooling(
                 last_hidden_state=last, pooler_output=engine.vision.merger(last)
             )
@@ -80,24 +97,27 @@ class ConditionedVision(nn.Module):
 
 
 @contextmanager
-def conditioned(engine, head, arm, question_ids):
+def conditioned(engine, head, arm, question_ids, *, vision=ConditionedVision):
     """Scope one question to one model call. Always restore the original vision object."""
     model = engine.model
     original = model.model.visual
-    if arm not in ("base", "direct", "loop", "entry"):
+    if arm != "base" and arm not in vision.arms:
         raise ValueError(arm)
     try:
         if arm != "base":
-            model.model.visual = ConditionedVision(engine, head, arm, question_ids).eval()
+            model.model.visual = vision(engine, head, arm, question_ids).eval()
         yield model
     finally:
         model.model.visual = original
 
 
 @torch.inference_mode()
-def generate(engine, head, arm, question_ids, prompt, cap=32):
+def generate(engine, head, arm, question_ids, prompt, cap=32, *, vision=ConditionedVision):
     if "labels" in prompt:
         raise ValueError("Do not pass teacher-forcing inputs to generation")
-    with conditioned(engine, head, arm, question_ids) as model, torch.autocast("cuda", dtype=torch.bfloat16):
+    with (
+        conditioned(engine, head, arm, question_ids, vision=vision) as model,
+        torch.autocast("cuda", dtype=torch.bfloat16),
+    ):
         result = model.generate(**prompt, do_sample=False, max_new_tokens=cap, use_cache=True)
     return result[0, prompt["input_ids"].shape[1] :].tolist()
