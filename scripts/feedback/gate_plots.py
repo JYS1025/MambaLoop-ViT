@@ -1,57 +1,90 @@
-"""Draw fixed-scale gate maps. Architecture figures live in docs/figures/source."""
+"""Training curves and gate maps for the four candidate acceptance heads."""
 
 import argparse
 from pathlib import Path
 
 import numpy as np
-from plots import BODY, INK, LIGHT, Plot, heat, load, shade
+from graphics import BODY, DIRECT, INK, LIGHT, LOOP, RULE, STEEL, Plot, chart, colorbar, heat, load
+from plots import bins, trace
 
 ROOT = Path(__file__).resolve().parents[2]
 HEADS = ("mlp_direct", "mlp_loop", "bimamba_direct", "bimamba_loop")
 LABELS = ("MLP Direct", "MLP Loop", "Bi-Mamba Direct", "Bi-Mamba Loop")
+STYLES = ((BODY, "ring", (4, 2)), (STEEL, "diamond", ()), DIRECT, LOOP)
+
+
+def training(folder, output):
+    p = Plot(output / "training", "Training the proposal and acceptance gates")
+    for x, label, style in zip((7, 112, 213, 358), LABELS, STYLES, strict=True):
+        p.key(x, label, style)
+    runs = [trace(folder / kind, 24000) for kind in ("mlp", "bimamba")]
+
+    def series(metric, count, scale=1):
+        centers = range(count * 4, 24000, count * 8)
+        ys = [scale * bins(rows, path, metric, count) for rows in runs for path in ("direct", "loop")]
+        return [(style, centers, y) for style, y in zip(STYLES, ys, strict=True)]
+
+    nll = series("nll", 200)
+    gap = [(nll[j][0], nll[j][1], nll[j][2] - nll[j - 1][2]) for j in (1, 3)]
+    for x, y, data, title, note in [
+        (36, 80, nll, "(a)  Training loss", "Mean answer NLL per question"),
+        (290, 80, gap, "(b)  Loop minus Direct NLL", "Negative favors Loop for the same gate type"),
+        (36, 217, series("gate", 50), "(c)  Mean acceptance", "Zero retains the first-pass state"),
+        (
+            290,
+            217,
+            series("accepted_relative", 50, 100),
+            "(d)  Accepted change (%)",
+            "Relative to the first-pass patch norm",
+        ),
+    ]:
+        chart(p, x, y, title, note, data, zero=data is not nll, end=24000)
+    p.line(7, 321, 497, 321, RULE, 0.6)
+    p.text(
+        7,
+        334,
+        "The horizontal axes count training questions per head. Each method sees the same questions in the same order.",
+        8.2,
+        BODY,
+    )
+    p.text(
+        7,
+        346,
+        "Bins contain 1,600 questions in (a) and (b) and 400 in (c) and (d). The two curves in (b) show paired differences.",
+        8.2,
+        BODY,
+    )
+    p.save()
 
 
 def maps(folder, output):
     items = load(folder / "dev/maps.json")
     if len(items) != 4:
         raise ValueError("Require first four development examples")
-    p = Plot(
-        output / "acceptance", "How much of each candidate enters the visual state?", width=820, height=586
-    )
+    p = Plot(output / "acceptance", "Patch acceptance after candidate generation", height=386)
     p.text(
-        28,
-        66,
-        "Patch acceptance on the first four development questions. All maps use the same absolute scale.",
-        9.8,
+        7,
+        36,
+        "First four development questions. All maps share an absolute scale. Numbers give the patch mean and standard deviation.",
+        8.2,
         BODY,
     )
     for c, name in enumerate(LABELS):
-        p.text(196 + 167 * c, 93, name, 10.8, INK, "b", "center")
+        p.text(108 + 110 * c, 54, name, 9.2, INK, "b", "center")
     for i, entry in enumerate(items):
-        y = 107 + i * 109
-        p.text(28, y + 34, f"Image {i + 1}", 9.4, INK, "b")
-        p.text(28, y + 49, entry["image_id"], 8.6, BODY)
+        y = 64 + 74 * i
+        p.text(7, y + 25, f"Image {i + 1}", 8.6, INK, "b")
+        p.text(7, y + 38, entry["image_id"], 7.9, BODY)
         for j, key in enumerate(HEADS):
             values = np.asarray(entry["maps"][key])
-            x = 196 + 167 * j
-            heat(p, x - 76, y, 152, 76, values, 1.0)
-            p.text(
-                x, y + 89, f"mean {values.mean():.3f}     SD {values.std():.3f}", 8.3, BODY, align="center"
-            )
-        if i < 3:
-            p.line(28, y + 99, 792, y + 99, LIGHT, 0.5)
-    p.text(28, 563, "Keep H", 8.9, BODY)
-    for i in range(128):
-        p.rect(80 + i * 1.6, 555, 1.64, 8, shade(i / 127))
-    p.text(295, 563, "Accept C", 8.9, BODY)
-    p.text(
-        792,
-        563,
-        "0 = closed    ·    1 = fully open    ·    SD across patches in each image",
-        8.9,
-        BODY,
-        align="right",
-    )
+            x = 108 + 110 * j
+            heat(p, x - 50, y, 100, 51, values, 1.0)
+            p.text(x, y + 62, f"{values.mean():.3f}  ±  {values.std():.3f}", 8.1, BODY, align="center")
+        p.line(7, y + 68, 497, y + 68, LIGHT, 0.5)
+    p.text(7, 373, "0   Keep H", 8.6, INK, "b")
+    colorbar(p, 55, 373, 123)
+    p.text(185, 373, "1   Accept C", 8.6, INK, "b")
+    p.text(497, 373, "Each scalar scales all channels of one patch.", 8.2, BODY, align="right")
     p.save()
 
 
@@ -60,5 +93,5 @@ if __name__ == "__main__":
     parser.add_argument("--data", type=Path, default=ROOT / "results/bimamba")
     parser.add_argument("--output", type=Path, default=ROOT / "results/bimamba")
     args = parser.parse_args()
-    args.output.mkdir(exist_ok=True, parents=True)
+    training(args.data, args.output)
     maps(args.data, args.output)

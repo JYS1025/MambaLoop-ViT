@@ -1,124 +1,105 @@
-"""Render the release figures without loading a model or GQA data."""
+"""Render the 100K development curves and gate distributions without a model or GQA."""
 
 import csv
 from pathlib import Path
 
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
+from feedback.graphics import BODY, SAGE, STEEL, VIOLET, Plot, axes, chart
 
 ROOT = Path(__file__).resolve().parents[1] / "results"
 SERIES = [
-    ("pissa_k1", "SFT  K=1", "#314765", "o"),
-    ("pissa_naive_k2", "Naive  K=2", "#c25518", "v"),
-    ("pissa_gru_k2", "GRU  K=2", "#008377", "D"),
-    ("pissa_gru_k3", "GRU  K=3", "#7d48b1", "s"),
+    ("pissa_k1", "SFT  K=1", (BODY, "circle", ())),
+    ("pissa_naive_k2", "Naive  K=2", (STEEL, "square", (4, 2))),
+    ("pissa_gru_k2", "GRU  K=2", (SAGE, "diamond", ())),
+    ("pissa_gru_k3", "GRU  K=3", (VIOLET, "ring", (1.8, 1.5))),
 ]
-
-
-def layout(title, subtitle):
-    plt.rcParams.update(
-        {
-            "font.family": "DejaVu Sans",
-            "font.size": 10.5,
-            "text.color": "#17263b",
-            "axes.labelcolor": "#415067",
-            "axes.spines.top": False,
-            "axes.spines.right": False,
-            "axes.spines.left": False,
-            "axes.edgecolor": "#bbc6d2",
-            "xtick.color": "#415067",
-            "ytick.color": "#415067",
-            "ytick.major.size": 0,
-        }
-    )
-    fig, axes = plt.subplots(1, 2, figsize=(12, 5.6))
-    fig.subplots_adjust(left=0.065, right=0.972, top=0.68, bottom=0.15, wspace=0.21)
-    fig.text(0.05, 0.91, title, fontsize=18, weight="bold")
-    fig.text(0.05, 0.85, subtitle, fontsize=11, color="#415067")
-    for ax in axes:
-        ax.set_axisbelow(True)
-        ax.grid(axis="y", color="#dfe6ef", linewidth=0.85)
-    return fig, axes
-
-
-def save(fig, ax, path):
-    fig.legend(
-        *ax.get_legend_handles_labels(),
-        loc="upper left",
-        bbox_to_anchor=(0.043, 0.84),
-        ncol=4,
-        borderaxespad=0.2,
-        frameon=False,
-        fontsize=10.5,
-    )
-    fig.savefig(ROOT / path, dpi=180, facecolor="white")
-    plt.close(fig)
 
 
 def curves():
     with (ROOT / "evaluations.csv").open() as stream:
         data = list(csv.DictReader(stream))
-    fig, axes = layout(
-        "GQA development results across training",
-        "Qwen3.5-2B   /   PiSSA vision adapters   /   1,000 questions on 930 images   /   seed 42",
-    )
-    for ax, metric, title, factor in zip(
-        axes, ("accuracy", "answer_nll"), ("Exact match (%)", "Answer NLL"), (100, 1), strict=True
-    ):
-        for name, label, color, marker in SERIES:
+    p = Plot(ROOT / "development", "Development results across training", height=220)
+    for x, (_, label, style) in zip((7, 94, 192, 285), SERIES, strict=True):
+        p.key(x, label, style)
+    p.text(497, 36, "PiSSA   ·   Seed 42", 8.4, BODY, align="right")
+    for x, metric, title, note, factor in [
+        (36, "accuracy", "(a)  Exact match (%)", "Higher is better", 100),
+        (290, "answer_nll", "(b)  Answer NLL", "Lower is better", 1),
+    ]:
+        series = []
+        for name, _, style in SERIES:
             selected = [r for r in data if r["run"] == name and r["split"] == "dev"]
-            x = [int(r["samples_seen"]) / 1000 for r in selected]
-            y = [factor * float(r[metric]) for r in selected]
-            ax.plot(
-                x,
-                y,
-                color=color,
-                label=label,
-                marker=marker,
-                lw=2,
-                markersize=5.8,
-                markeredgecolor="white",
-                markeredgewidth=0.7,
-            )
-        ax.set_xticks([5, 10, 30, 50, 75, 100])
-        ax.set_xlim(2, 103)
-        ax.set_xlabel("Training examples (thousands)", labelpad=8)
-        ax.set_title(title, loc="left", fontsize=12, fontweight="bold", pad=10)
-    save(fig, axes[0], "development.png")
+            xs = [int(r["samples_seen"]) for r in selected]
+            ys = [factor * float(r[metric]) for r in selected]
+            series.append((style, xs, ys))
+        chart(p, x, 80, title, note, series, end=100000, h=100)
+    p.text(
+        7,
+        211,
+        "Training checkpoints at 5k, 10k, 30k, 50k and 100k examples. Each uses the same 1,000 questions on 930 images.",
+        8.3,
+        BODY,
+    )
+    p.save()
 
 
 def gate_histograms():
-    fig, (left, right) = layout(
-        "How much of the second pass survives the gate?",
-        "GRU K=2 at 100K   /   481,152 visual tokens   /   both gates evaluated on the same trained features",
+    d = ROOT / "gate_k2"
+    p = Plot(d / "distribution", "GRU gates and the size of the accepted update", height=224)
+    for x, label, color in [(7, "Initial gate", VIOLET), (95, "Trained gate", SAGE)]:
+        p.rect(x, 29, 13, 7, color)
+        p.text(x + 18, 36, label)
+    p.text(497, 36, "GRU  K=2   ·   100k training examples", 8.4, BODY, align="right")
+
+    def bars(u, v, counts, edges, color):
+        for a, b, count in zip(edges[:-1], edges[1:], counts, strict=True):
+            p.rect(u(a), v(count), u(b) - u(a), v(0) - v(count), color)
+
+    u, v = axes(
+        p,
+        36,
+        80,
+        100,
+        "(a)  Share of tokens per bin (%)",
+        "Gate value (%)",
+        range(0, 61, 15),
+        0,
+        [(x, str(x)) for x in np.arange(10.5, 12.6, 0.5)],
+        (10.5, 12.8),
     )
-    with np.load(ROOT / "gate_k2/token_gates.npz", allow_pickle=False) as arrays:
-        bins = np.linspace(10.5, 12.8, 75)
-        for name, label, color in (
-            ("initial_on_trained_features", "Initial gate", "#7d48b1"),
-            ("learned", "Trained gate", "#008377"),
-        ):
-            x = 100 * arrays[name]
-            left.hist(
-                x,
-                bins=bins,
-                weights=np.full(len(x), 100 / len(x)),
-                color=color,
-                label=label,
-                alpha=0.80,
-                histtype="stepfilled",
-            )
-    left.set_title("Share of tokens per bin (%)", loc="left", fontsize=12, fontweight="bold", pad=10)
-    left.set_xlabel("Gate value (%)", labelpad=8)
-    with (ROOT / "gate_k2/per_image.csv").open() as stream:
+    with np.load(d / "token_gates.npz", allow_pickle=False) as arrays:
+        for key, color in [("initial_on_trained_features", VIOLET), ("learned", SAGE)]:
+            values = 100 * arrays[key]
+            count, edges = np.histogram(values, bins=np.linspace(10.5, 12.8, 75))
+            if count.sum() != len(values) or 100 * count.max() / len(values) > 60:
+                raise ValueError("Gate histogram exceeds displayed range")
+            bars(u, v, 100 * count / len(values), edges, color)
+    with (d / "per_image.csv").open() as stream:
         updates = [float(r["actual_update_over_hidden"]) * 100 for r in csv.DictReader(stream)]
-    right.hist(updates, bins=28, color="#314765", rwidth=0.97)
-    right.set_title("Image count", loc="left", fontsize=12, fontweight="bold", pad=10)
-    right.set_xlabel("Update norm / previous hidden-state norm (%)", labelpad=8)
-    save(fig, left, "gate_k2/distribution.png")
+    count, edges = np.histogram(updates, bins=28)
+    if count.max() > 100 or edges[0] < 7 or edges[-1] > 11.5:
+        raise ValueError("Update histogram exceeds displayed range")
+    u, v = axes(
+        p,
+        290,
+        80,
+        100,
+        "(b)  Image count",
+        "Update norm / first-pass state norm (%)",
+        range(0, 101, 25),
+        0,
+        [(i, str(i)) for i in range(7, 12)],
+        (7, 11.5),
+    )
+    bars(u, v, count, edges, STEEL)
+    p.text(
+        7,
+        210,
+        "The two gates receive the same trained features on 481,152 visual tokens. Panel (b) uses the trained gate on 930 images.",
+        8.2,
+        BODY,
+    )
+    p.save()
 
 
 if __name__ == "__main__":

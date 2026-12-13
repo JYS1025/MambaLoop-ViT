@@ -2,9 +2,12 @@
 
 The lightweight numerical audit is independent of the graphics packages. Run `python -m experiments.feedback.verify --primary-only` from the project root for the two head initializations and the linear probe. The full command omits that flag and also checks the input control and attention intervention when available.
 
-To redraw the figures, use Python with NumPy, ReportLab and FontTools. Install Poppler's `pdftoppm` and DejaVu Sans regular and bold TTFs in the standard Debian location. Supply Nanum Gothic regular and bold files named `NanumGothic-Regular.ttf` and `NanumGothic-Bold.ttf` under `FONT_DIR` for the Korean PDF. Use the released data and the original run assumptions for the narrative.
+All data figures use [one renderer](graphics.py). The reference run used Python 3.12, NumPy 2.5.4, ReportLab 4.4.4 and Poppler’s `pdftoppm`. Install the Liberation Sans regular and bold TTFs under `/usr/share/fonts/truetype/liberation/`. Each 177.8 mm vector PDF has a matching 300 dpi PNG preview. The minimum label size is 7.5 pt. Colors follow the [architecture series](../../docs/figures/). Lines and markers distinguish the training paths in grayscale.
+
+For the Korean report, also install FontTools 4.69.1 and DejaVu Sans regular and bold under `/usr/share/fonts/truetype/dejavu/`. Set `FONT_DIR` to the folder containing `NanumGothic-Regular.ttf` and `NanumGothic-Bold.ttf`.
 
 ```bash
+python scripts/plot_results.py
 python scripts/feedback/plots.py
 FONT_DIR=/path/to/nanum/fonts python scripts/feedback/report.py
 ```

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 from fontTools.ttLib import TTFont as ReadFont
-from plots import heat
+from graphics import BASE, BODY, DIRECT, FAINT, INK, LIGHT, LOOP, SAGE, STEEL, heat
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfbase import pdfmetrics
@@ -23,16 +23,8 @@ W, H = A4
 L = 42
 R = W - L
 B = R - L
-INK = "#152D3E"
-BODY = "#273B49"
 GRAY = "#546674"
-LIGHT = "#D7E0E5"
-FAINT = "#F2F6F7"
-TEAL = "#00756B"
-SOFT = "#E9F6F2"
-ORANGE = "#AD4126"
-BLUE = "#245CA1"
-REDPALE = "#FFF1EB"
+SOFT = "#E3EFEB"
 WHITE = "#FFFFFF"
 REF = "https://github.com/JYS1025/MambaLoop-ViT/blob/main/"
 GQA = "https://cs.stanford.edu/people/dorarad/gqa/download.html"
@@ -114,15 +106,15 @@ def head(no, section, title, lead):
     txt(L + 99, 32, "/    Qwen3.5-2B    /    GQA", 8.9, GRAY, "D")
     txt(R, 32, "DEC 2026      VISUAL FEEDBACK", 8.4, GRAY, "D", "right")
     rule(L, R, 44, INK, 1.15)
-    txt(L, 70, f"{no:02d}", 10, TEAL, "DB")
-    txt(L + 23, 70, section, 10.2, TEAL, "KB")
+    txt(L, 70, f"{no:02d}", 10, SAGE, "DB")
+    txt(L + 23, 70, section, 10.2, SAGE, "KB")
     txt(L, 102, title, 22.3, INK, "KB", maxw=B)
     lines(128, lead, 11.25, BODY, lh=18)
 
 
 def endnote(item, url=None):
     rule(L, R, 789)
-    txt(L, 808, item, 8.7, TEAL if url else GRAY, "K", maxw=B - 58, url=url)
+    txt(L, 808, item, 8.7, SAGE if url else GRAY, "K", maxw=B - 58, url=url)
     txt(R, 808, f"{page}   /   {page_count}", 8.8, GRAY, "DB", "right")
     c.showPage()
 
@@ -135,8 +127,8 @@ def title(y, name, note=""):
 
 def panel(y, title_, body, h=83):
     rect(L, y, B, h, SOFT)
-    rect(L, y, 2.6, h, TEAL)
-    txt(L + 14, y + 22, title_, 11.75, TEAL, "KB", maxw=B - 27)
+    rect(L, y, 2.6, h, SAGE)
+    txt(L + 14, y + 22, title_, 11.75, SAGE, "KB", maxw=B - 27)
     lines(y + 42, body, 10.35, BODY, L + 14, B - 27, 16.5)
 
 
@@ -318,7 +310,7 @@ def concept():
     rect(L, 430, B, 74, FAINT)
     txt(L + 12, 451, "H = F(X)", 12.5, INK, "DB")
     txt(L + 102, 451, "F는 12~19번 블록 전체다. X는 첫 실행 직전의 시각 토큰이다.", 10.4)
-    txt(L + 12, 474, "R = 0.2 × sigmoid(g) × tanh(d)", 11.3, TEAL, "DB")
+    txt(L + 12, 474, "R = 0.2 × sigmoid(g) × tanh(d)", 11.3, SAGE, "DB")
     txt(L + 12, 492, "질문 단어를 참조한 각 패치는 게이트의 로짓 g와 채널별 방향 d를 만든다.", 9.8)
     matrix(
         520,
@@ -374,29 +366,29 @@ def training_plot(dev):
             base + 17,
             str(step // 1000) + "K" if step else "0",
             9,
-            TEAL if step == 24000 else GRAY,
+            SAGE if step == 24000 else GRAY,
             "DB" if step == 24000 else "D",
             "center",
         )
-    rule(tx(24000), tx(24000), top, TEAL, 0.65, y1=base, dashes=(2, 2))
-    for i, (name, label, color) in enumerate(
-        [("base", "Base", GRAY), ("direct", "Direct", ORANGE), ("loop", "Loop", TEAL)]
+    rule(tx(24000), tx(24000), top, SAGE, 0.65, y1=base, dashes=(2, 2))
+    for i, (name, label, (color, _, dash)) in enumerate(
+        [("base", "Base", BASE), ("direct", "Direct", DIRECT), ("loop", "Loop", LOOP)]
     ):
         x = L + 50 + 98 * i
-        rule(x, x + 17, 213, color, 1.7, dashes=(3, 2) if i == 0 else None)
+        rule(x, x + 17, 213, color, 1.7, dashes=dash or None)
         txt(x + 23, 216, label, 9.35, color, "DB")
         coords = [
             (tx(int(t)), ty(v[name])) for t, v in sorted(dev["losses"].items(), key=lambda kv: int(kv[0]))
         ]
         for a, b in pairwise(coords):
-            rule(a[0], b[0], a[1], color, 1.8, y1=b[1], dashes=(3, 2) if i == 0 else None)
+            rule(a[0], b[0], a[1], color, 1.8, y1=b[1], dashes=dash or None)
         if i:
             for xx, yy in coords:
                 if i == 1:
                     rect(xx - 2.2, yy - 2.2, 4.4, 4.4, color)
                 else:
                     dot(xx, yy, 2.55, color)
-    txt(R - 8, 216, "공통 선택  24K", 9.9, TEAL, "KB", "right")
+    txt(R - 8, 216, "공통 선택  24K", 9.9, SAGE, "KB", "right")
 
 
 def development():
@@ -709,11 +701,11 @@ def readout():
         a = s["paired_auc"][name]
         lower, upper = a["ci95"]
         txt(L, y + 3, "시드  " + seed, 10, INK, "KB")
-        rule(cx(lower), cx(upper), y, TEAL, 2.1)
+        rule(cx(lower), cx(upper), y, SAGE, 2.1)
         for v in (lower, upper):
-            rule(cx(v), cx(v), y - 4, TEAL, 1.1, y + 4)
-        dot(cx(a["estimate"]), y, 3.7, TEAL)
-        txt(R, y + 3, signed(a["estimate"], 6), 9.8, TEAL, "DB", "right")
+            rule(cx(v), cx(v), y - 4, SAGE, 1.1, y + 4)
+        dot(cx(a["estimate"]), y, 3.7, SAGE)
+        txt(R, y + 3, signed(a["estimate"], 6), 9.8, SAGE, "DB", "right")
     txt(L, 540, "가로선은 이미지 단위로 짝지은 95% 신뢰구간이다. 두 구간 모두 0보다 낮다.", 9.55, GRAY)
     title(579, "무엇을 측정했나")
     lines(
@@ -763,7 +755,7 @@ def transport():
         txt(left - 7, y + 3, val(100 * f * ceiling, 0) + "%", 8.8, GRAY, "D", "right")
     ends = [val(100 * paths[k]["off_support_energy"]["block19"], 2) + "%" for k in ("42", "43")]
     txt(R, 208, "19번 블록에서 " + " / ".join(ends), 9.4, INK, "KB", "right")
-    for index, (seed, color) in enumerate([("42", TEAL), ("43", BLUE)]):
+    for index, (seed, color) in enumerate([("42", SAGE), ("43", STEEL)]):
         x = L + 40 + index * 92
         rule(x, x + 16, 205, color, 1.7, dashes=(4, 2) if index else None)
         txt(x + 23, 208, "시드 " + seed, 9.3, color, "KB")
@@ -1006,9 +998,9 @@ def resources():
         ],
         77,
     )
-    txt(L, 769, "Qwen3.5-2B 원본 모델", 9.1, TEAL, "KB", url="https://huggingface.co/Qwen/Qwen3.5-2B")
-    txt(L + 144, 769, "Stanford GQA 데이터", 9.1, TEAL, "KB", url=GQA)
-    txt(L + 293, 769, "LoopLook 관련 연구", 9.1, TEAL, "KB", url="https://arxiv.org/html/2610.30824v1#S3.SS3")
+    txt(L, 769, "Qwen3.5-2B 원본 모델", 9.1, SAGE, "KB", url="https://huggingface.co/Qwen/Qwen3.5-2B")
+    txt(L + 144, 769, "Stanford GQA 데이터", 9.1, SAGE, "KB", url=GQA)
+    txt(L + 293, 769, "LoopLook 관련 연구", 9.1, SAGE, "KB", url="https://arxiv.org/html/2610.30824v1#S3.SS3")
     endnote(
         "측정 원본   /   cost/timings.csv     ·     run/training_summary.json     ·     checks/suite_checks.json"
     )

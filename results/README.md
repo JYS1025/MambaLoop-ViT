@@ -55,7 +55,7 @@ The release contains no matched naive PiSSA K=3 result. Comparing the two GRU ro
 - [paired.csv](paired.csv) gives A minus B in percentage points. Each of 2,000 paired bootstrap replicates samples images with replacement and computes the question-weighted gap. The 95% percentile intervals use seed 42. Prediction agreement compares actual answer strings, so two wrong answers may disagree.
 - [gate_k2/](gate_k2/) records inference interventions on the terminal GRU K=2 checkpoint. Empty cells in [interventions.csv](gate_k2/interventions.csv) mark questions outside the 128-question subset. Agreement columns compare each intervention to the normal run. The bypass reuses GRU-trained LoRA weights. The independently trained SFT control has its own weights.
 
-![K=2 initial and learned gate distributions, and relative update norms by image](gate_k2/distribution.png)
+[![K=2 initial and learned gate distributions, and relative update norms by image](gate_k2/distribution.png)](gate_k2/distribution.pdf)
 
 [Token gates](gate_k2/token_gates.npz) are stored as numeric arrays in raster order within each image. Both parameter sets receive the same trained hidden features. Load the data without deserializing model objects.
 
@@ -71,7 +71,7 @@ with np.load("results/gate_k2/token_gates.npz", allow_pickle=False) as data:
 
 ## Recheck and regenerate
 
-Run from the repository root. The first two commands need only Python and the system checksum utility. Plotting also requires Matplotlib and NumPy. The recorded plot versions are Matplotlib 3.11.2 and NumPy 2.5.4.
+Run from the repository root. The first two commands need only Python and the system checksum utility. The [development curves](development.pdf) and [gate histograms](gate_k2/distribution.pdf) use the same [plotting environment](../scripts/feedback/README.md) as the later studies. The numerical records retain their original checksums.
 
 ```bash
 python3 scripts/verify_results.py

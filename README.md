@@ -27,7 +27,7 @@ On 1,000 development questions, GRU K=3 answered three more questions correctly 
 
 All rows use the 100K checkpoint, seed 42, the same sample order, and the same PiSSA initialization for rank-8 LoRA on attention and MLP projections in all 24 vision blocks. The recurrent group covers blocks 12–19 inclusive. Naive K=2 peaked at 68.8% at 50K. Execution policies changed during training, so runtime and memory also reflect those choices.
 
-![Development exact match and answer NLL from 5K to 100K training examples](results/development.png)
+[![Development exact match and answer NLL from 5K to 100K training examples](results/development.png)](results/development.pdf)
 
 The development set contains 930 distinct images. Accuracy is the fraction of questions whose greedy answer matches the reference exactly after stripping generated whitespace. [Paired comparisons](results/paired.csv) resample images 2,000 times and measure uncertainty conditional on these checkpoints. There is only one training seed. The original PiSSA/GRU comparison used only the development split. The feedback experiment below also evaluates the PiSSA K=1 reference on additional questions. Earlier attention-only runs use a different adapter scope, initialization and loop window. Their [results](results/README.md) are reported separately.
 
@@ -62,7 +62,7 @@ At K=2 the gate runs once. At K=3 it can use memory from the previous refinement
 
 For the trained K=2 checkpoint the gate mean was **0.1166** across 481,152 tokens. Bypassing the extra pass at inference kept 968 of 1,000 answers unchanged and reduced accuracy from 69.5% to 69.1%. Replacing the learned gate with the constant `sigmoid(−2)` preserved 127 of 128 answers in the pilot and [991 of 1,000 on the full development set](results/feedback/history/greedy/scores.csv). A separately trained constant-gate control under the same PiSSA setup would help isolate learned selectivity.
 
-[Fixed-weight comparisons](results/feedback/README.md#does-a-trained-model-actually-use-the-extra-passes) · [Diagnostic report in Korean](results/feedback/history/loop_mechanism_ko.pdf) · [Intervention data](results/gate_k2/) · [Gate distributions](results/gate_k2/distribution.png) · [Analysis in Korean](reports/gru_gating/gate_collapse_100k/analysis_ko.txt)
+[Fixed-weight comparisons](results/feedback/README.md#does-a-trained-model-actually-use-the-extra-passes) · [Diagnostic report in Korean](results/feedback/history/loop_mechanism_ko.pdf) · [Intervention data](results/gate_k2/) · [Gate distributions](results/gate_k2/distribution.pdf) · [Analysis in Korean](reports/gru_gating/gate_collapse_100k/analysis_ko.txt)
 
 ## Candidate acceptance with Bi-Mamba
 

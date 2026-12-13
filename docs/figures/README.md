@@ -52,7 +52,7 @@ The saved files passed OOXML schema checks, label and directed-edge checks, and 
 
 ### Adding a figure
 
-Reuse the existing [builder](source/build.mjs) for architecture diagrams. Keep the three panels in order, use sage for shared ViT blocks, lavender for the gate and steel blue for state. Keep the image grid and patch 2 aligned across panels. The verifier checks the shared colors, page size, font set, minimum 7 pt type and preview dimensions in addition to each variant’s graph and formulas. Review the exported PDF beside the reference at publication width and check the grayscale preview before publishing. The statistical plots are generated directly from measurement files.
+Reuse the existing [builder](source/build.mjs) for architecture diagrams. Keep the three panels in order, use sage for shared ViT blocks, lavender for the gate and steel blue for state. Keep the image grid and patch 2 aligned across panels. The verifier checks the shared colors, page size, font set, minimum 7 pt type and preview dimensions in addition to each variant’s graph and formulas. Review the exported PDF beside the reference at publication width and check the grayscale preview before publishing. For statistical plots, use the [shared plotting code](../../scripts/feedback/README.md) to draw directly from the measurement files.
 
 ### Rebuild in a separate directory
 

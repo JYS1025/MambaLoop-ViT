@@ -14,7 +14,7 @@ The first pair used 32,000 additional GQA training questions on images from the 
 
 Selection minimized the two arms' mean development NLL at a **common** step among 2K, 8K, 16K, 24K and 32K. The minimum occurred at 24K. Neither held-out set entered selection. A second pair used seed 43 for the head initialization and stopped at the fixed 24K step with the original schedule. Both pairs share the same pretrained and SFT weights, data and order.
 
-![Development loss, training loss and gate behavior](training.png)
+[![Development loss, training loss and gate behavior](training.png)](training.pdf)
 
 ### Does a trained model actually use the extra passes?
 
@@ -35,7 +35,7 @@ The K=3 attention model recovered 32 correct answers on net by using all three p
 
 ## Exact match
 
-![Loop compared with the paired baselines](effects.png)
+[![Loop compared with the paired baselines](effects.png)](effects.pdf)
 
 The scoring rule is greedy answer text with outer whitespace stripped, compared exactly with the GQA short answer. Each question has equal weight. NLL averages the answer token losses per question, then averages across questions. The terminator contributes to the loss. These scores are for project subsets of [GQA](https://cs.stanford.edu/people/dorarad/gqa/download.html).
 
@@ -77,7 +77,7 @@ On the new images, Loop recovered 65 errors and introduced 41. Its 95% interval 
 
 A strong gate signal need not mean a stronger visual output. On development images the mean foreground-minus-background gate value was +0.268 for Loop and +0.290 for Direct. The relative change of the merged visual features differed by just 0.97 percentage points between foreground and background for Loop, versus 2.40 for Direct. The mean norm of the merged change relative to Base was about 8.7% for Loop and 10.0% for Direct. Most components still differed after the BF16 interface. The intervention checks are in [diagnostics](diagnostics/summary.json).
 
-![Patch gates, input corrections and changes at the visual output](spatial.png)
+[![Box coverage, patch gates and changes at the visual output](spatial.png)](spatial.pdf)
 
 ### Reading out location without the language model
 
