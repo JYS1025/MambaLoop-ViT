@@ -71,6 +71,7 @@ python -m experiments.bimamba.profile
 python -m experiments.bimamba.profile --bundle artifacts/bimamba/suite
 python -m experiments.bimamba.evaluate reserve
 python -m experiments.bimamba.probe
+python -m experiments.bimamba.location
 ```
 
 * Each training process updates a pair of heads independently with the same 24,000 questions, order, learning rates and fixed optimizer budget. Leave the 32K schedule unchanged. The first run's validation selection does not select any of these four heads.
@@ -84,3 +85,5 @@ After the paired evaluation and release, for the numerical audit use `python -m 
 ### Additional development diagnostics
 
 After observing little patch-to-patch gate variation in the first 16K training examples, we added two descriptive measurements before scoring the trained heads. For each intervention we count how often the full merged BF16 tensor is identical to the unmodified tensor, and how often the greedy answer string changes after whitespace trimming. Comparing the strings detects changes between two incorrect answers as well. Only equality flags, token counts and scores are retained. These checks use the development split only. The fixed assessment, loss, checkpoints and primary comparisons in the [original plan](protocol.md) are unchanged.
+
+After reviewing the development results, we specified a separate [location check](location_plan.md) on the same questions. It uses each frozen head’s auxiliary location prediction to redistribute the accepted change across patches while keeping its total squared norm fixed. A rotated map tests whether alignment matters. Run [the check](location.py) after the main evaluation. Its six conditions use the original scoring functions. The script loads annotated boxes only after all features and answers are computed. The deployed adapters and reserve scores always use the original gates.

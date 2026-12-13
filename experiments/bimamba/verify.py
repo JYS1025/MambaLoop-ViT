@@ -11,7 +11,7 @@ import numpy as np
 from experiments.feedback.verify import check_inputs, close, digest, json_hash, require, tables
 
 from .probe_stats import probe_summary
-from .statistics import HEADS, INTERVENTIONS, NAMES, summarize
+from .statistics import HEADS, INTERVENTIONS, NAMES, location_summary, summarize
 
 HERE = Path(__file__).parent
 TYPES = ("mlp", "bimamba")
@@ -264,10 +264,25 @@ def verify(folder, prior):
             require(abs(v.std() - float(r[k + "_std"])) < 1e-6, "Map SD")
     check_cost(folder, scores["dev"], weights)
     check_probe(folder, prior, train, reserve, weights)
+    check_location(folder, prior, scores["dev"], weights, original["dev_sha256"])
     print(
         "Verified four 24K runs, 7 methods, 1,000 dev and 16,346 reserve answers per method, "
-        "gate interventions, paired image bootstrap, timing and export checks."
+        "gate interventions, location controls, paired image bootstrap, timing and export checks."
     )
+
+
+def check_location(folder, prior, dev, weights, manifest):
+    path = folder / "location"
+    result = read(path / "summary.json")
+    audit = result["audit"]
+    require(result["plan_sha256"] == digest(HERE / "location_plan.md"), "Location plan")
+    require(result["manifest_sha256"] == manifest and result["role"] == "dev", "Location split")
+    require(result["heads"] == weights["source"] and audit["unchanged"], "Location weights")
+    require(audit["loss_checks"] > 0 and audit["greedy_checks"] > 0, "Missing decoder checks")
+    rows = tables(path / "answers.csv")
+    eligible = {r["question_id"] for r in tables(prior / "diagnostics/spatial.csv")}
+    require({r["question_id"] for r in rows if r["ref_coverage"]} == eligible, "Different masks")
+    close(location_summary(rows, dev), result)
 
 
 def check_probe(folder, prior, train, reserve, weights):

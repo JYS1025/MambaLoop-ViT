@@ -310,3 +310,55 @@ def test_question_shuffle_controls_static_foreground_and_rejects_cross_image_pai
         probe_summary([{**rows[0], "other_id": rows[-1]["question_id"]}, *rows[1:]])
     with pytest.raises(ValueError):
         probe_summary([{**rows[0], "base_other": 0.8}, *rows[1:]])
+
+
+def test_location_prior_keeps_the_norm_and_rotates_only_patch_locations():
+    from experiments.bimamba.location import redistribute
+
+    order = native_to_raster_indices(4, 6, 2)
+    gate = torch.linspace(0, 1, 24)[:, None]
+    weight = torch.linspace(0.01, 4, 24, dtype=torch.float64)[:, None]
+    loc = torch.arange(24).float()[:, None] / 4
+    raster = loc[order].view(4, 6)
+    assert torch.equal(loc.flip(0)[order].view(4, 6), raster.flip((0, 1)))
+    for prior in (loc, loc.flip(0)):
+        g = redistribute(gate, prior, weight)
+        assert g.dtype == gate.dtype and g.min() == 0 and g.max() == 1
+        assert not torch.equal(g, gate)
+        before = (weight * gate.double().square()).sum()
+        after = (weight * g.double().square()).sum()
+        torch.testing.assert_close(after, before, rtol=1e-6, atol=0)
+        assert torch.equal(g, redistribute(gate, prior + 4, weight))
+    assert torch.equal(gate, redistribute(gate, loc * 0, weight))
+    assert torch.equal(gate, redistribute(gate, loc, weight * 0))
+    assert torch.equal(gate * 0, redistribute(gate * 0, loc, weight))
+    with pytest.raises(ValueError):
+        redistribute(gate, loc, -weight)
+    with pytest.raises(ValueError):
+        redistribute(gate, loc.flatten(), weight)
+    with pytest.raises(ValueError):
+        redistribute(gate, loc * float("nan"), weight)
+
+
+def test_location_screen_requires_all_controls_and_matches_the_original():
+    from experiments.bimamba.statistics import LOCATION, location_summary
+
+    row = {"question_id": "q", "image_id": "a"}
+    ref = {**row, "bimamba_loop_correct": 0, "bimamba_loop_tokens": 2, "bimamba_loop_nll": 0.6}
+    for k in ("ref", "rotated", *LOCATION.values()):
+        guided = k == "guided"
+        row[k + "_correct"] = int(guided)
+        row[k + "_tokens"] = 2
+        row[k + "_nll"] = 0.3 if guided else 0.6
+        row[k + "_std"] = 0.1
+        row[k + "_error"] = 1e-7
+        row[k + "_coverage"] = 0.5 if guided else 0.4
+        if k in ("guided", "rotated"):
+            row[k + "_answer_changed"] = int(guided)
+            row[k + "_visual_equal"] = 0
+    assert location_summary([row], [ref])["qualifies"]
+    for key, value in (("mlp_loop_correct", 1), ("direct_nll", 0.2), ("rotated_coverage", 0.5)):
+        assert not location_summary([{**row, key: value}], [ref])["qualifies"]
+    for key, value in (("ref_tokens", 3), ("guided_error", 1e-4), ("rotated_coverage", "")):
+        with pytest.raises(ValueError):
+            location_summary([{**row, key: value}], [ref])

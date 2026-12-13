@@ -40,7 +40,7 @@ def release():
         copy(kind + "/updates.jsonl")
         for p in (SOURCE / kind).glob("session_*.json"):
             copy(p.relative_to(SOURCE))
-    for split in ("dev", "reserve"):
+    for split in ("dev", "reserve", "location"):
         copy(split + "/answers.csv")
         copy(split + "/summary.json")
     copy("dev/maps.json")
