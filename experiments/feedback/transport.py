@@ -18,11 +18,10 @@ from looped_vision.training import memory_snapshot
 from .data import configuration, records
 from .diagnose import foreground_delta, validation_boxes
 from .encoder import patch_targets, run_blocks
-from .evaluate import cpu_text, heads_for, score_features, selection, stamp, tag, write_csv
+from .evaluate import heads_for, score_answers, score_features, scoring_item, selection, stamp, tag, write_csv
 from .readout_stats import soft_auc
 from .runtime import Questions, load
 from .transport_stats import PATHS, SEEDS, STAGES, WINDOW, name, transport_summary
-from .view_study import score_answers
 
 PLAN = Path(__file__).with_name("transport_plan.md")
 
@@ -128,18 +127,7 @@ def measure(engine, heads, dataset):
                     raise ValueError("Vision precision changed")
                 features[key] = branch[-1].bfloat16().cpu()
                 maps[key] = relative_changes(branch, ref)
-        items.append(
-            {
-                "question_id": row["id"],
-                "image_id": row["image_id"],
-                "prompt": cpu_text(sample["prompt"]),
-                "full": cpu_text(sample["full"]),
-                "features": features,
-                "grid": grid,
-                "maps": maps,
-                "energy": energy,
-            }
-        )
+        items.append(scoring_item(row, sample, features, grid=grid, maps=maps, energy=energy))
         if (j + 1) % 100 == 0:
             stamp("transport", j + 1)
     return items

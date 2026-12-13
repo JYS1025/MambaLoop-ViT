@@ -502,3 +502,41 @@ def test_portable_input_control_and_alternate_heads_are_distinct(tmp_path):
     cfg.write_text("changed")
     with pytest.raises(ValueError):
         packed(tmp_path)
+
+
+def test_grouped_images_preserves_question_order_and_rejects_labels(monkeypatch):
+    from experiments.feedback.evaluate import grouped_images, scoring_item
+
+    # Exercise the sampler without forking the multithreaded test runner.
+    monkeypatch.setattr(
+        "experiments.feedback.evaluate.DataLoader", lambda ds, sampler, **_: map(ds.__getitem__, sampler)
+    )
+
+    class Samples(list):
+        pass
+
+    ds = Samples()
+    ds.records = [{"id": q, "image_id": img} for q, img in zip("1234", "baba", strict=True)]
+    for r in ds.records:
+        prompt = {"input_ids": torch.tensor([1]), "pixel_values": torch.ones(1)}
+        ds.append(
+            {
+                "id": r["id"],
+                "profile": {"image_grid_thw": [[1, 2, 4]]},
+                "prompt": prompt,
+                "full": {**prompt, "labels": torch.tensor([9])},
+            }
+        )
+    out = list(grouped_images(ds))
+    assert [(i, fresh) for i, _, _, _, fresh in out] == [(1, True), (3, False), (0, True), (2, False)]
+    restored = [None] * len(ds)
+    for i, row, batch, grid, _ in out:
+        assert grid == (1, 2, 4)
+        item = scoring_item(row, batch, {})
+        assert set(item["prompt"]) == {"input_ids"}
+        assert set(item["full"]) == {"input_ids", "labels"}
+        restored[i] = item["question_id"]
+    assert restored == list("1234")
+    ds[0]["prompt"]["labels"] = torch.tensor([9])
+    with pytest.raises(ValueError, match="labels"):
+        list(grouped_images(ds))

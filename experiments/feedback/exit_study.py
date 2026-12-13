@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 
 import torch
-from torch.utils.data import DataLoader
 
 from looped_vision.gqa_data import file_hash
 from looped_vision.trainer import atomic_json
@@ -15,11 +14,20 @@ from looped_vision.training import memory_snapshot
 from .data import configuration, records
 from .diagnose import foreground_delta, validation_boxes
 from .encoder import patch_targets, run_blocks
-from .evaluate import cpu_text, heads_for, score_features, selection, stamp, tag, write_csv
+from .evaluate import (
+    grouped_images,
+    heads_for,
+    score_answers,
+    score_features,
+    scoring_item,
+    selection,
+    stamp,
+    tag,
+    write_csv,
+)
 from .exit_stats import ADDED, REFERENCES, exit_summary
 from .runtime import Questions, load
 from .spatial_feedback import finish
-from .view_study import score_answers
 
 PLAN = Path(__file__).with_name("exit_plan.md")
 
@@ -57,18 +65,10 @@ def proposals(engine, seen, heads, q):
 
 
 def encode(engine, ds, heads, dev, audit):
-    order = sorted(range(len(ds)), key=lambda j: ds.records[j]["image_id"])
     checked = set()
     items = {}
-    previous = None
-    for i, item in enumerate(DataLoader(ds, batch_size=None, sampler=order, num_workers=2)):
-        j = order[i]
-        row = ds.records[j]
-        grid = tuple(item["profile"]["image_grid_thw"][0])
-        if item["id"] != row["id"] or "labels" in item["prompt"]:
-            raise ValueError("Unexpected prompt")
-        if previous != row["image_id"]:
-            previous = row["image_id"]
+    for i, (j, row, item, grid, fresh) in enumerate(grouped_images(ds)):
+        if fresh:
             pixels = item["prompt"]["pixel_values"].clone()
             seen = engine.observe(pixels.cuda(), grid)
             if dev:
@@ -86,15 +86,8 @@ def encode(engine, ds, heads, dev, audit):
                 )
             checked.add(grid)
         merged = {k: finish(engine, out[k], seen) for k in ADDED}
-        items[j] = {
-            "question_id": row["id"],
-            "image_id": previous,
-            "grid": grid,
-            "full": cpu_text(item["full"]),
-            "prompt": cpu_text(item["prompt"]),
-            "pixels": pixels,
-            "features": {k: f.bfloat16().cpu() for k, f in merged.items()},
-        }
+        features = {k: f.bfloat16().cpu() for k, f in merged.items()}
+        items[j] = scoring_item(row, item, features, grid=grid, pixels=pixels)
         if dev:
             items[j]["maps"] = {
                 k: ((f - base).norm(dim=-1) / base.norm(dim=-1).clamp_min(1e-12)).cpu()

@@ -53,35 +53,67 @@ def cpu_text(batch):
     return {k: t.clone() for k, t in batch.items() if k != "pixel_values"}
 
 
+def grouped_images(ds):
+    """Visit each image once per shard, carrying the index for restoring question order."""
+    order = sorted(range(len(ds)), key=lambda i: ds.records[i]["image_id"])
+    loader = DataLoader(ds, batch_size=None, sampler=order, num_workers=2)
+    previous = None
+    for i, item in zip(order, loader, strict=True):
+        row = ds.records[i]
+        if row["id"] != item["id"] or "labels" in item["prompt"]:
+            raise ValueError("Mismatched question or labels in generation prompt")
+        grid = tuple(item["profile"]["image_grid_thw"][0])
+        key = (row["image_id"], grid)
+        yield i, row, item, grid, key != previous
+        previous = key
+
+
+def scoring_item(row, item, features, **extra):
+    return {
+        "question_id": row["id"],
+        "image_id": row["image_id"],
+        "full": cpu_text(item["full"]),
+        "prompt": cpu_text(item["prompt"]),
+        "features": features,
+        **extra,
+    }
+
+
+def original_pixels(item, row, processor, base):
+    if item.get("pixels") is not None:
+        return item["pixels"]
+    # For image-disjoint evaluations we omit duplicate pixel tensors from CPU memory.
+    raw, question = inputs(processor, base, row["image"], row["question"])
+    if ("question" in item and not torch.equal(question, item["question"])) or any(
+        not torch.equal(raw[k], v) for k, v in item["prompt"].items()
+    ):
+        raise ValueError("Reconstructed prompt changed")
+    return raw["pixel_values"]
+
+
+def baseline(engine, pixels, grid, item, checked):
+    seen = engine.observe(pixels, grid)
+    ref = engine.merge(seen)[0]
+    if grid not in checked:
+        native = engine.model.model.visual(
+            pixels, grid_thw=item["prompt"]["image_grid_thw"].cuda(), return_dict=True
+        )
+        torch.testing.assert_close(ref, native.pooler_output, atol=0, rtol=0)
+        checked.add(grid)
+    return seen, ref.bfloat16().cpu()
+
+
 def encode(engine, ds, heads, audit, *, retain_pixels=True):
     """Group requests by image. The frozen first pass can be reused across questions."""
-    order = sorted(range(len(ds)), key=lambda i: ds.records[i]["image_id"])
-    loader = DataLoader(ds, batch_size=None, num_workers=2, sampler=order)
     items = {}
-    previous = None
     checks = set()
     before = time.perf_counter()
-    for i, item in enumerate(loader):
-        r = ds.records[order[i]]
-        if item["id"] != r["id"] or "labels" in item["prompt"]:
-            raise ValueError("Dataset or prompt mismatch")
-        grid = tuple(item["profile"]["image_grid_thw"][0])
-        im = r["image_id"]
-        if im != previous:
-            previous = im
+    for i, (_, r, item, grid, fresh) in enumerate(grouped_images(ds)):
+        if fresh:
             pixels = item["prompt"]["pixel_values"].clone()
-            gpu = pixels.cuda()
-            observed = engine.observe(gpu, grid)
-            ref = engine.merge(observed)[0]
-            if grid not in checks:
-                native = engine.model.model.visual(
-                    gpu, grid_thw=item["prompt"]["image_grid_thw"].cuda(), return_dict=True
-                )
-                torch.testing.assert_close(ref, native.pooler_output, atol=0, rtol=0)
-                checks.add(grid)
-            baseline = ref.bfloat16().cpu()
+            observed, base = baseline(engine, pixels.cuda(), grid, item, checks)
         q = item["question_ids"].cuda()
-        features = {"base": baseline}
+        features = {"base": base}
         diagnostics = {}
         for k, h in heads.items():
             f, g, d = engine.merge(observed, q, h, k.split("_")[0])
@@ -89,16 +121,14 @@ def encode(engine, ds, heads, audit, *, retain_pixels=True):
             diagnostics[k] = torch.stack([gates.mean(), gates.std(unbiased=False), d.square().mean().sqrt()])
             features[k] = f.bfloat16().cpu()
         summary = {k: t.cpu().tolist() for k, t in diagnostics.items()}
-        items[r["id"]] = {
-            "question_id": r["id"],
-            "image_id": im,
-            "full": cpu_text(item["full"]),
-            "prompt": cpu_text(item["prompt"]),
-            "pixels": pixels if retain_pixels else None,
-            "question": item["question_ids"].clone(),
-            "features": features,
-            "diagnostics": summary,
-        }
+        items[r["id"]] = scoring_item(
+            r,
+            item,
+            features,
+            pixels=pixels if retain_pixels else None,
+            question=item["question_ids"].clone(),
+            diagnostics=summary,
+        )
         if (i + 1) % 500 == 0:
             stamp("encoded", i + 1, "elapsed", round(time.perf_counter() - before, 2))
     audit.update(vision_grid_checks=len(checks), vision_seconds=time.perf_counter() - before)
@@ -149,6 +179,76 @@ def score_nll(model, items, steps, audit, plain):
     return scores
 
 
+def native_tokens(engine, prompt, pixels, feature, cap):
+    """Substitute the evaluated visual sequence, then run unmodified greedy generation."""
+    used = []
+
+    def substitute(_module, _args, result):
+        if result.pooler_output.shape != feature.shape:
+            raise ValueError("Merger layout changed")
+        used.append(True)
+        result.pooler_output = feature.to(result.pooler_output.dtype)
+        return result
+
+    if "labels" in prompt:
+        raise ValueError("No teacher forcing in greedy decoding")
+    handle = engine.model.model.visual.register_forward_hook(substitute)
+    try:
+        result = engine.model.generate(
+            **prompt, pixel_values=pixels.cuda(), do_sample=False, max_new_tokens=cap, use_cache=True
+        )
+    finally:
+        handle.remove()
+    if len(used) != 1:
+        raise ValueError("Expected exactly one call to the visual interface")
+    return result[0, prompt["input_ids"].shape[1] :].tolist()
+
+
+def score_answers(items, ds, engine, base, audit, plain, *, names):
+    before = time.monotonic()
+    sources = {r["id"]: r for r in ds.records}
+    shapes = set()
+    checked = fallback = 0
+    decoder = None if plain else FrozenDecoder(engine.model, greedy=True)
+    with torch.autocast("cuda", dtype=torch.bfloat16):
+        for i, item in enumerate(by_length(items, "prompt")):
+            data = cuda_batch(item["prompt"])
+            n = data["input_ids"].shape[-1]
+            fresh = n not in shapes
+            shapes.add(n)
+            if decoder is not None:
+                decoder.prepare(data)
+            qid = item["question_id"]
+            row = {"question_id": qid, "image_id": item["image_id"]}
+            for j, k in enumerate(names):
+                f = item["features"][k].cuda()
+                ids = None if plain else decoder.apply(f)
+                if ids is None or (fresh and j == len(shapes) % len(names)) or i % 100 == 0:
+                    pixels = original_pixels(item, sources[qid], ds.processor, base)
+                    expected = native_tokens(engine, data, pixels, f, base["max_new_tokens"])
+                    if ids is not None:
+                        if ids != expected:
+                            raise ValueError("Inconsistent greedy decoding")
+                        checked += 1
+                    elif not plain:
+                        fallback += 1
+                    ids = expected
+                guess = ds.processor.tokenizer.decode(ids, skip_special_tokens=True).strip()
+                row[k + "_correct"] = int(guess == sources[qid]["answer"])
+                row[k + "_nll"] = item["losses"][k]
+                row[k + "_tokens"] = len(ids)
+            item["row"] = row
+            if (i + 1) % 500 == 0:
+                stamp("greedy", i + 1, "seconds", round(time.monotonic() - before))
+    audit.update(
+        greedy_seconds=time.monotonic() - before,
+        prompt_lengths=len(shapes),
+        greedy_checks=checked,
+        prefix_fallbacks=fallback,
+    )
+    return [item["row"] for item in items]
+
+
 def generate_answers(
     engine, processor, items, heads, selected, records_by_id, base_cfg, archive, audit, plain
 ):
@@ -174,17 +274,7 @@ def generate_answers(
                 key = tag(selected, arm)
                 token_ids = None if plain else dec.apply(item["features"][key].cuda())
                 if token_ids is None or (fresh and i == len(shapes) % len(choices)) or j % 100 == 0:
-                    pixels = item["pixels"]
-                    if pixels is None:
-                        # One image per question would otherwise keep more than
-                        # 20 GiB of duplicate input tensors in CPU memory.
-                        row_data = records_by_id[qid]
-                        raw, question = inputs(processor, base_cfg, row_data["image"], row_data["question"])
-                        if not torch.equal(question, item["question"]) or any(
-                            not torch.equal(raw[k], v) for k, v in item["prompt"].items()
-                        ):
-                            raise ValueError("Reconstructed prompt changed")
-                        pixels = raw["pixel_values"]
+                    pixels = original_pixels(item, records_by_id[qid], processor, base_cfg)
                     prompt = {**data, "pixel_values": pixels.cuda()}
                     expected = generate(engine, heads.get(key), arm, item["question"].cuda(), prompt, cap)
                     if token_ids is not None:

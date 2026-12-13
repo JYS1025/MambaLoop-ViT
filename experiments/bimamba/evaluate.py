@@ -7,20 +7,21 @@ import time
 from pathlib import Path
 
 import torch
-from torch.utils.data import DataLoader
 
 from experiments.feedback.data import configuration, records
 from experiments.feedback.evaluate import (
-    cpu_text,
+    baseline,
+    grouped_images,
     heads_for,
+    score_answers,
     score_features,
+    scoring_item,
     selection,
     stamp,
     tag,
     write_csv,
 )
 from experiments.feedback.runtime import Questions, load
-from experiments.feedback.view_study import score_answers
 from looped_vision.gqa_data import file_hash, object_hash
 from looped_vision.layout import native_to_raster_indices
 from looped_vision.trainer import atomic_json
@@ -107,30 +108,13 @@ def maps(conditions, grid):
 
 def encode(engine, original, heads, ds, audit, dev):
     t0 = time.monotonic()
-    indices = sorted(range(len(ds)), key=lambda i: ds.records[i]["image_id"])
-    previous = None
     items = {}
     checked = set()
-    for j, item in enumerate(DataLoader(ds, batch_size=None, num_workers=2, sampler=indices)):
-        index = indices[j]
-        r = ds.records[index]
-        if item["id"] != r["id"] or "labels" in item["prompt"]:
-            raise ValueError("Misaligned prompt or labels in generation")
-        im = r["image_id"]
-        grid = tuple(item["profile"]["image_grid_thw"][0])
-        if im != previous:
-            previous = im
+    for j, (index, r, item, grid, fresh) in enumerate(grouped_images(ds)):
+        if fresh:
             pixels = item["prompt"]["pixel_values"].cuda()
-            seen = engine.observe(pixels, grid)
-            k1 = engine.merge(seen)[0]
-            if grid not in checked:
-                native = engine.model.model.visual(
-                    pixels, grid_thw=item["prompt"]["image_grid_thw"].cuda(), return_dict=True
-                )
-                torch.testing.assert_close(k1, native.pooler_output, atol=0, rtol=0)
-                checked.add(grid)
-            baseline = k1.bfloat16().cpu()
-        features = {"base": baseline}
+            seen, base = baseline(engine, pixels, grid, item, checked)
+        features = {"base": base}
         ids = item["question_ids"].cuda()
         for k, head in original.items():
             features[k] = engine.merge(seen, ids, head, k)[0].bfloat16().cpu()
@@ -153,16 +137,13 @@ def encode(engine, original, heads, ds, audit, dev):
             for k, metrics in zip(HEADS, values, strict=True)
             for label, v in zip(GATE_STATS, metrics, strict=True)
         }
-        items[index] = {
-            "question_id": r["id"],
-            "image_id": im,
-            "features": features,
-            "stats": details,
-            "full": cpu_text(item["full"]),
-            "prompt": cpu_text(item["prompt"]),
-        }
+        items[index] = scoring_item(r, item, features, stats=details)
         if dev and index < 4:
-            items[index]["heat"] = {"question_id": r["id"], "image_id": im, "maps": maps(responses, grid)}
+            items[index]["heat"] = {
+                "question_id": r["id"],
+                "image_id": r["image_id"],
+                "maps": maps(responses, grid),
+            }
         if (j + 1) % 500 == 0:
             stamp("encoded", j + 1, "seconds", round(time.monotonic() - t0))
     audit.update(vision_seconds=time.monotonic() - t0, grid_checks=len(checked))

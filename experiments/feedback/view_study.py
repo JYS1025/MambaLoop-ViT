@@ -12,48 +12,45 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from torch.utils.data import DataLoader
 
 from looped_vision.gqa_data import file_hash, object_hash
 from looped_vision.trainer import atomic_json
 from looped_vision.training import memory_snapshot
 
 from .data import DEFAULT, configuration, records
-from .decode import FrozenDecoder
 from .diagnose import alternatives
-from .evaluate import by_length, cpu_text, heads_for, score_features, selection, stamp, tag, write_csv
-from .runtime import Questions, cuda_batch, load
+from .evaluate import (
+    grouped_images,
+    heads_for,
+    score_answers,
+    score_features,
+    scoring_item,
+    selection,
+    stamp,
+    tag,
+    write_csv,
+)
+from .runtime import Questions, load
 from .spatial_feedback import Layout, finish, second_pass, summary
-from .statistics_gqa import CANDIDATES, VIEWS, select_view, summarize_views
+from .statistics_gqa import CANDIDATES, SCALES, VIEWS, select_strength, select_view, summarize_views
 
 PLAN = Path(__file__).with_name("spatial_plan.md")
 
 
 def encode(engine, ds, head, chosen, audit):
     before = time.monotonic()
-    order = sorted(range(len(ds)), key=lambda j: ds.records[j]["image_id"])
     tokens = [
         ds.processor.tokenizer(r["question"], add_special_tokens=False, return_tensors="pt")["input_ids"][0]
         for r in ds.records
     ]
     others = alternatives(ds.records, list(map(len, tokens))) if chosen else None
     seen = {}
-    previous = None
     checked = set()
     items = {}
-    for k, question in enumerate(DataLoader(ds, batch_size=None, sampler=order, num_workers=2)):
-        i = order[k]
-        r = ds.records[i]
-        im = r["image_id"]
-        grid = tuple(question["profile"]["image_grid_thw"][0])
-        if (
-            r["id"] != question["id"]
-            or not torch.equal(tokens[i], question["question_ids"])
-            or "labels" in question["prompt"]
-        ):
-            raise ValueError("Unexpected data or label in the generation prompt")
-        if previous != im:
-            previous = im
+    for k, (i, r, question, grid, fresh) in enumerate(grouped_images(ds)):
+        if not torch.equal(tokens[i], question["question_ids"]):
+            raise ValueError("Question tokenizer mismatch")
+        if fresh:
             cpu_pixels = question["prompt"]["pixel_values"].clone()
             pixels = cpu_pixels.cuda()
             observed = engine.observe(pixels, grid)
@@ -84,100 +81,11 @@ def encode(engine, ds, head, chosen, audit):
                 )
                 features[name] = finish(engine, outputs[rule], outputs[-1]).bfloat16().cpu()
             seen[r["id"]] = ds.records[others[i]]["id"]
-        items[i] = {
-            "question_id": r["id"],
-            "image_id": im,
-            "full": cpu_text(question["full"]),
-            "features": features,
-        }
-        if chosen:
-            items[i].update(prompt=cpu_text(question["prompt"]), pixels=cpu_pixels)
+        items[i] = scoring_item(r, question, features, pixels=cpu_pixels if chosen else None)
         if (k + 1) % 500 == 0:
             stamp("spatial feedback", k + 1, "seconds", round(time.monotonic() - before))
     audit.update(vision_grid_checks=len(checked), vision_seconds=time.monotonic() - before)
     return [items[i] for i in range(len(ds))], seen
-
-
-def native_tokens(engine, prompt, pixels, feature, cap):
-    """Substitute the evaluated visual sequence, then run unmodified greedy generation."""
-    used = []
-
-    def substitute(_module, _args, result):
-        if result.pooler_output.shape != feature.shape:
-            raise ValueError("Merger layout changed")
-        used.append(True)
-        result.pooler_output = feature.to(result.pooler_output.dtype)
-        return result
-
-    if "labels" in prompt:
-        raise ValueError("No teacher forcing in greedy decoding")
-    handle = engine.model.model.visual.register_forward_hook(substitute)
-    try:
-        result = engine.model.generate(
-            **prompt, pixel_values=pixels.cuda(), do_sample=False, max_new_tokens=cap, use_cache=True
-        )
-    finally:
-        handle.remove()
-    if len(used) != 1:
-        raise ValueError("Expected exactly one call to the visual interface")
-    return result[0, prompt["input_ids"].shape[1] :].tolist()
-
-
-def score_answers(items, ds, engine, base, audit, plain, names=VIEWS):
-    before = time.monotonic()
-    targets = {r["id"]: r["answer"] for r in ds.records}
-    sources = {r["id"]: r for r in ds.records}
-    shapes = set()
-    checked = fallback = 0
-    decoder = None if plain else FrozenDecoder(engine.model, greedy=True)
-    with torch.autocast("cuda", dtype=torch.bfloat16):
-        for i, item in enumerate(by_length(items, "prompt")):
-            data = cuda_batch(item["prompt"])
-            n = data["input_ids"].shape[-1]
-            fresh = n not in shapes
-            shapes.add(n)
-            if decoder is not None:
-                decoder.prepare(data)
-            qid = item["question_id"]
-            row = {"question_id": qid, "image_id": item["image_id"]}
-            for j, k in enumerate(names):
-                f = item["features"][k].cuda()
-                ids = None if plain else decoder.apply(f)
-                if ids is None or (fresh and j == len(shapes) % len(names)) or i % 100 == 0:
-                    if "pixels" in item:
-                        pixels = item["pixels"]
-                    else:
-                        # In large image-disjoint evaluations keep only the projected
-                        # features. Reconstruct native prompts for the audited calls.
-                        from .inference import inputs
-
-                        r = sources[qid]
-                        raw, _ = inputs(ds.processor, base, r["image"], r["question"])
-                        if not torch.equal(raw["input_ids"], item["prompt"]["input_ids"]):
-                            raise ValueError("Native prompt changed")
-                        pixels = raw["pixel_values"]
-                    expected = native_tokens(engine, data, pixels, f, base["max_new_tokens"])
-                    if ids is not None:
-                        if ids != expected:
-                            raise ValueError("Inconsistent greedy decoding")
-                        checked += 1
-                    elif not plain:
-                        fallback += 1
-                    ids = expected
-                guess = ds.processor.tokenizer.decode(ids, skip_special_tokens=True).strip()
-                row[k + "_correct"] = int(guess == targets[qid])
-                row[k + "_nll"] = item["losses"][k]
-                row[k + "_tokens"] = len(ids)
-            item["row"] = row
-            if (i + 1) % 500 == 0:
-                stamp("spatial greedy", i + 1, "seconds", round(time.monotonic() - before))
-    audit.update(
-        greedy_seconds=time.monotonic() - before,
-        prompt_lengths=len(shapes),
-        greedy_checks=checked,
-        prefix_fallbacks=fallback,
-    )
-    return [item["row"] for item in items]
 
 
 def check_dev(answers, reference, screen, chosen):
@@ -195,27 +103,30 @@ def check_dev(answers, reference, screen, chosen):
             raise ValueError("The reference or selected validation prediction changed")
 
 
-def permitted(path, common):
+def permitted(path, common, selector=select_view):
     report = json.loads(path.read_text())
     if report["role"] != "dev" or report["questions"] != 1000 or not report["improves_both"]:
         raise ValueError("Spatial variant did not qualify for held-out assessment")
-    if not all(report[k] == v for k, v in common.items()) or report["chosen"] != select_view(
-        report["screen"]
-    ):
+    if not all(report[k] == v for k, v in common.items()) or report["chosen"] != selector(report["screen"]):
         raise ValueError("Spatial screening metadata changed")
     return report["chosen"]
 
 
-def run(cfg, opts):
+def run(cfg, opts, *, scale_encoder=None):
+    """Screen the spatial and two-scale controls with one fixed selection procedure."""
+    multi_scale = scale_encoder is not None
+    prepare = scale_encoder if multi_scale else encode
+    names, choose = (SCALES, select_strength) if multi_scale else (VIEWS, select_view)
+    plan = PLAN.with_name("scale_plan.md") if multi_scale else PLAN
     step = selection(opts.selection, cfg, opts.run, require_all=True)
     common = {
         "selected": step,
-        "plan_sha256": file_hash(PLAN),
+        "plan_sha256": file_hash(plan),
         "main_dev_sha256": file_hash(opts.selection),
         "config_sha256": object_hash(cfg),
         "head_sha256": file_hash(opts.run / f"heads_{step:06d}.pt"),
     }
-    chosen = None if opts.role == "dev" else permitted(opts.dev, common)
+    chosen = None if opts.role == "dev" else permitted(opts.dev, common, choose)
     rows = records(cfg, opts.role)
     opts.output.mkdir(parents=True, exist_ok=False)
     report = {**common, "role": opts.role}
@@ -225,27 +136,33 @@ def run(cfg, opts):
         ds = Questions(rows, proc, base)
         if chosen is None:
             stats = {}
-            items, _ = encode(engine, ds, head, None, stats)
+            items, _ = prepare(engine, ds, head, None, stats)
             score_features(engine.model, items, stats, opts.plain)
             screen = [
                 {"question_id": x["question_id"], "image_id": x["image_id"], **x["losses"]} for x in items
             ]
-            values = {k: float(np.mean([r[k] for r in screen])) for k in ("direct", *CANDIDATES)}
-            chosen = select_view(values)
+            values = {k: float(np.mean([r[k] for r in screen])) for k in items[0]["losses"]}
+            chosen = choose(values)
             report.update(screen=values, screen_audit=stats)
             write_csv(opts.output / "screen.csv", screen)
             del items
             stamp("dev spatial screen", values, "chosen", chosen)
-        items, other = encode(engine, ds, head, chosen, audit)
+        items, other = prepare(engine, ds, head, chosen, audit)
         score_features(engine.model, items, audit, opts.plain)
-        answers = score_answers(items, ds, engine, base, audit, opts.plain)
-        for row in answers:
-            row["other_question_id"] = other[row["question_id"]]
+        answers = score_answers(items, ds, engine, base, audit, opts.plain, names=names)
+        if other:
+            for row in answers:
+                row["other_question_id"] = other[row["question_id"]]
         if opts.role == "dev":
-            check_dev(answers, opts.selection.parent / "answers.csv", screen, chosen)
+            key = "guided_" + chosen if multi_scale else chosen
+            check_dev(answers, opts.selection.parent / "answers.csv", screen, key)
+            if multi_scale:
+                for row, v in zip(answers, screen, strict=True):
+                    if abs(row["fixed_nll"] - v["fixed_" + chosen]) > 2e-6:
+                        raise ValueError("Fixed control prediction changed")
         else:
-            report["spatial_dev_sha256"] = file_hash(opts.dev)
-        report.update(summarize_views(answers))
+            report["scale_dev_sha256" if multi_scale else "spatial_dev_sha256"] = file_hash(opts.dev)
+        report.update(summarize_views(answers, names=names))
         audit.update(memory=memory_snapshot(torch.device("cuda")))
     report.update(chosen=chosen, audit=audit)
     write_csv(opts.output / "answers.csv", answers)
@@ -253,14 +170,18 @@ def run(cfg, opts):
     stamp("completed", report["by_model"], "improves both", report["improves_both"])
 
 
-if __name__ == "__main__":
-    arg = argparse.ArgumentParser(description=__doc__)
+def options(description, study):
+    arg = argparse.ArgumentParser(description=description)
     arg.add_argument("--config", type=Path, default=DEFAULT)
     arg.add_argument("--output", type=Path, required=True)
     arg.add_argument("--run", type=Path, default=Path("artifacts/feedback/run"))
     arg.add_argument("--role", choices=["dev", "final"], default="dev")
     arg.add_argument("--selection", type=Path, default=Path("artifacts/feedback/dev/summary.json"))
-    arg.add_argument("--dev", type=Path, default=Path("artifacts/feedback/views_dev/summary.json"))
+    arg.add_argument("--dev", type=Path, default=Path(f"artifacts/feedback/{study}_dev/summary.json"))
     arg.add_argument("--plain", action="store_true")
-    options = arg.parse_args()
-    run(configuration(options.config), options)
+    return arg.parse_args()
+
+
+if __name__ == "__main__":
+    args = options(__doc__, "views")
+    run(configuration(args.config), args)

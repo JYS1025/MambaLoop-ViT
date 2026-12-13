@@ -5,29 +5,23 @@ receive that information. Only the latter needs to run the 12--19 window twice.
 See scale_plan.md for the two equally expensive mean/rotated controls.
 """
 
-import argparse
-import json
 import time
-from pathlib import Path
 
-import numpy as np
 import torch
 from PIL import Image
-from torch.utils.data import DataLoader
 
-from looped_vision.gqa_data import file_hash, object_hash
-from looped_vision.trainer import atomic_json
-from looped_vision.training import memory_snapshot
-
-from .data import DEFAULT, configuration, records
+from .data import configuration
 from .encoder import run_blocks
-from .evaluate import cpu_text, heads_for, score_features, selection, stamp, tag, write_csv
-from .runtime import Questions, Seen, load
+from .evaluate import (
+    grouped_images,
+    scoring_item,
+    stamp,
+)
+from .runtime import Seen
 from .spatial_feedback import Layout, finish, summary
-from .statistics_gqa import SCALES, STRENGTHS, select_strength, summarize_views
-from .view_study import check_dev, score_answers
-
-PLAN = Path(__file__).with_name("scale_plan.md")
+from .statistics_gqa import SCALES, STRENGTHS
+from .view_study import options
+from .view_study import run as run_study
 
 
 def pool_fine(features, h, w):
@@ -96,18 +90,10 @@ def revisit(engine, head, q, initial, fine, arm, strength, gate=None):
 
 def encode(engine, ds, head, chosen, audit):
     before = time.monotonic()
-    order = sorted(range(len(ds)), key=lambda i: ds.records[i]["image_id"])
     items = {}
-    previous = None
     checks = set()
-    for j, item in enumerate(DataLoader(ds, sampler=order, batch_size=None, num_workers=2)):
-        index = order[j]
-        r = ds.records[index]
-        if item["id"] != r["id"] or "labels" in item["prompt"]:
-            raise ValueError("Incorrect generation inputs")
-        grid = tuple(item["profile"]["image_grid_thw"][0])
-        if previous != r["image_id"]:
-            previous = r["image_id"]
+    for j, (index, r, item, grid, fresh) in enumerate(grouped_images(ds)):
+        if fresh:
             pixels = item["prompt"]["pixel_values"].clone()
             initial = engine.observe(pixels.cuda(), grid)
             fine = fine_entry(engine, ds.processor, r["image"], grid, initial.entry)
@@ -132,87 +118,17 @@ def encode(engine, ds, head, chosen, audit):
             # Fixed receives neither the first H nor the learned map in the fusion.
             g = None if arm == "fixed" else gate
             features[k] = revisit(engine, head, q, initial, fine, arm, a, g).bfloat16().cpu()
-        items[index] = {
-            "question_id": r["id"],
-            "image_id": r["image_id"],
-            "features": features,
-            "full": cpu_text(item["full"]),
-            "prompt": cpu_text(item["prompt"]),
-            "pixels": pixels,
-        }
+        items[index] = scoring_item(r, item, features, pixels=pixels)
         if (j + 1) % 500 == 0:
             stamp("two scales", j + 1, "seconds", round(time.monotonic() - before, 1))
     audit.update(vision_grid_checks=len(checks), vision_seconds=time.monotonic() - before)
-    return [items[i] for i in range(len(ds))]
-
-
-def permitted(path, common):
-    result = json.loads(path.read_text())
-    if result["role"] != "dev" or result["questions"] != 1000 or not result["improves_both"]:
-        raise ValueError("Scale extension did not qualify")
-    if result["chosen"] != select_strength(result["screen"]) or not all(
-        result[k] == v for k, v in common.items()
-    ):
-        raise ValueError("Selected setting or checkpoint changed")
-    return result["chosen"]
+    return [items[i] for i in range(len(ds))], {}
 
 
 def run(cfg, args):
-    step = selection(args.selection, cfg, args.run, require_all=True)
-    common = {
-        "selected": step,
-        "plan_sha256": file_hash(PLAN),
-        "main_dev_sha256": file_hash(args.selection),
-        "config_sha256": object_hash(cfg),
-        "head_sha256": file_hash(args.run / f"heads_{step:06d}.pt"),
-    }
-    chosen = None if args.role == "dev" else permitted(args.dev, common)
-    rows = records(cfg, args.role)
-    report = {**common, "role": args.role}
-    args.output.mkdir(parents=True, exist_ok=False)
-    with load(cfg) as (engine, proc, base, audit), torch.inference_mode():
-        heads, _ = heads_for(engine, cfg, args.run, [step])
-        head = heads[tag(step, "direct")]
-        ds = Questions(rows, proc, base)
-        if chosen is None:
-            stats = {}
-            items = encode(engine, ds, head, None, stats)
-            score_features(engine.model, items, stats, args.plain)
-            screen = [
-                {"question_id": r["question_id"], "image_id": r["image_id"], **r["losses"]} for r in items
-            ]
-            values = {k: float(np.mean([v[k] for v in screen])) for k in items[0]["losses"]}
-            chosen = select_strength(values)
-            write_csv(args.output / "screen.csv", screen)
-            report.update(screen=values, screen_audit=stats)
-            del items
-            stamp("scale screen", values, chosen)
-        items = encode(engine, ds, head, chosen, audit)
-        score_features(engine.model, items, audit, args.plain)
-        answers = score_answers(items, ds, engine, base, audit, args.plain, names=SCALES)
-        if args.role == "dev":
-            check_dev(answers, args.selection.parent / "answers.csv", screen, "guided_" + chosen)
-            for row, v in zip(answers, screen, strict=True):
-                if abs(row["fixed_nll"] - v["fixed_" + chosen]) > 2e-6:
-                    raise ValueError("Fixed control prediction changed")
-        else:
-            report["scale_dev_sha256"] = file_hash(args.dev)
-        report.update(summarize_views(answers, names=SCALES))
-        audit.update(memory=memory_snapshot(torch.device("cuda")))
-    report.update(chosen=chosen, audit=audit)
-    write_csv(args.output / "answers.csv", answers)
-    atomic_json(args.output / "summary.json", report)
-    stamp("completed", report["by_model"], "improves both", report["improves_both"])
+    run_study(cfg, args, scale_encoder=encode)
 
 
 if __name__ == "__main__":
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--config", type=Path, default=DEFAULT)
-    p.add_argument("--output", type=Path, required=True)
-    p.add_argument("--run", type=Path, default=Path("artifacts/feedback/run"))
-    p.add_argument("--role", choices=["dev", "final"], default="dev")
-    p.add_argument("--selection", type=Path, default=Path("artifacts/feedback/dev/summary.json"))
-    p.add_argument("--dev", type=Path, default=Path("artifacts/feedback/scales_dev/summary.json"))
-    p.add_argument("--plain", action="store_true")
-    options = p.parse_args()
-    run(configuration(options.config), options)
+    args = options(__doc__, "scales")
+    run(configuration(args.config), args)

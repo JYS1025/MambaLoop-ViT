@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 
 import torch
-from torch.utils.data import DataLoader
 
 from looped_vision.gqa_data import file_hash
 from looped_vision.trainer import atomic_json
@@ -15,27 +14,17 @@ from looped_vision.training import memory_snapshot
 from .data import DEFAULT, configuration, records
 from .entry import PLAN, STEPS, Entry
 from .entry_stats import entry_summary
-from .evaluate import cpu_text, score_features, stamp, write_csv
+from .evaluate import grouped_images, score_answers, score_features, scoring_item, stamp, write_csv
 from .replication import read
 from .runtime import Questions, load
-from .view_study import score_answers
 
 
 def encode(engine, head, ds, audit):
     control = Entry(engine)
     checks = set()
     items = {}
-    previous = None
-    order = sorted(range(len(ds)), key=lambda j: ds.records[j]["image_id"])
-    loader = DataLoader(ds, batch_size=None, num_workers=2, sampler=order)
-    for i, item in enumerate(loader):
-        idx = order[i]
-        row = ds.records[idx]
-        if item["id"] != row["id"] or "labels" in item["prompt"]:
-            raise ValueError("Dataset or generation prompt changed")
-        grid = tuple(item["profile"]["image_grid_thw"][0])
-        if row["image_id"] != previous:
-            previous = row["image_id"]
+    for i, (idx, row, item, grid, fresh) in enumerate(grouped_images(ds)):
+        if fresh:
             pixels = item["prompt"]["pixel_values"].cuda()
             source = control.observe(pixels, grid)
             if grid not in checks:
@@ -43,13 +32,7 @@ def encode(engine, head, ds, audit):
                 torch.testing.assert_close(reference.entry, source.entry, rtol=0, atol=0)
                 checks.add(grid)
         f = control.merge(source, item["question_ids"].cuda(), head)[0]
-        items[idx] = {
-            "question_id": item["id"],
-            "image_id": previous,
-            "prompt": cpu_text(item["prompt"]),
-            "full": cpu_text(item["full"]),
-            "features": {"entry": f.bfloat16().cpu()},
-        }
+        items[idx] = scoring_item(row, item, {"entry": f.bfloat16().cpu()})
         if (i + 1) % 500 == 0:
             stamp("entry encoded", i + 1)
     audit["vision_grid_checks"] = len(checks)
