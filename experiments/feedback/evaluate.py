@@ -204,7 +204,8 @@ def native_tokens(engine, prompt, pixels, feature, cap):
     return result[0, prompt["input_ids"].shape[1] :].tolist()
 
 
-def score_answers(items, ds, engine, base, audit, plain, *, names):
+def score_answers(items, ds, engine, base, audit, plain, *, names, comparisons=()):
+    """Compare decoded strings in memory. Only indicators enter the result rows."""
     before = time.monotonic()
     sources = {r["id"]: r for r in ds.records}
     shapes = set()
@@ -220,6 +221,7 @@ def score_answers(items, ds, engine, base, audit, plain, *, names):
                 decoder.prepare(data)
             qid = item["question_id"]
             row = {"question_id": qid, "image_id": item["image_id"]}
+            answers = {}
             for j, k in enumerate(names):
                 f = item["features"][k].cuda()
                 ids = None if plain else decoder.apply(f)
@@ -234,9 +236,13 @@ def score_answers(items, ds, engine, base, audit, plain, *, names):
                         fallback += 1
                     ids = expected
                 guess = ds.processor.tokenizer.decode(ids, skip_special_tokens=True).strip()
+                answers[k] = guess
                 row[k + "_correct"] = int(guess == sources[qid]["answer"])
                 row[k + "_nll"] = item["losses"][k]
                 row[k + "_tokens"] = len(ids)
+            for k, ref in comparisons:
+                row[k + "_answer_changed"] = int(answers[k] != answers[ref])
+                row[k + "_visual_equal"] = int(torch.equal(item["features"][k], item["features"][ref]))
             item["row"] = row
             if (i + 1) % 500 == 0:
                 stamp("greedy", i + 1, "seconds", round(time.monotonic() - before))

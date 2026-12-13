@@ -69,7 +69,26 @@ def summarize(rows, dev=False):
         "nll": paired(ids, interaction(nll)),
     }
     if dev:
-        out["interventions"] = {
-            k: paired(ids, values("intervene_" + k) - nll["bimamba_loop"]) for k in INTERVENTIONS
-        }
+        out["interventions"] = {}
+        for k in INTERVENTIONS:
+            prefix = "intervene_" + k + "_"
+            correct = values(prefix + "correct")
+            changed = values(prefix + "answer_changed")
+            equal = values(prefix + "visual_equal")
+            loss = values(prefix + "nll")
+            if not np.isin([correct, changed, equal], [0, 1]).all() or (loss < 0).any():
+                raise ValueError("Invalid intervention score")
+            delta = correct - ans["bimamba_loop"]
+            dl = loss - nll["bimamba_loop"]
+            if (abs(delta) > changed).any() or (correct * ans["bimamba_loop"] * changed).any():
+                raise ValueError("Inconsistent intervention answer")
+            if (equal * changed).any() or (equal * abs(dl) > 2e-6).any():
+                raise ValueError("Inconsistent intervention at fixed inputs")
+            out["interventions"][k] = {
+                "nll": paired(ids, dl),
+                "equal_visual_inputs": int(equal.sum()),
+                "changed_answers": int(changed.sum()),
+                "gains": int((delta > 0).sum()),
+                "losses": int((delta < 0).sum()),
+            }
     return out

@@ -165,6 +165,9 @@ def crosscheck(results):
 def run(args):
     cfg = configuration()
     dev = args.role == "dev"
+    interventions = tuple("intervene_" + k for k in INTERVENTIONS) if dev else ()
+    names = NAMES + interventions
+    comparisons = [(k, "bimamba_loop") for k in interventions]
     if args.shard_size <= 0 or args.shard_size > 2048:
         raise ValueError("Choose a shard size in 1..2048 for bounded host memory")
     if dev:
@@ -193,6 +196,7 @@ def run(args):
             part = dest / f"part_{start:06d}.json"
             identity = {
                 "role": args.role,
+                "names": list(names),
                 "heads": hashes,
                 "plan_sha256": file_hash(PLAN),
                 "ids": object_hash([[x["id"], x["image_id"]] for x in subset]),
@@ -207,12 +211,11 @@ def run(args):
                 ds = Questions(subset, proc, base)
                 items = encode(engine, original, heads, ds, stats, dev)
                 score_features(engine.model, items, stats, args.plain)
-                current = score_answers(items, ds, engine, base, stats, args.plain, names=NAMES)
+                current = score_answers(
+                    items, ds, engine, base, stats, args.plain, names=names, comparisons=comparisons
+                )
                 for row, item in zip(current, items, strict=True):
                     row.update(item["stats"])
-                    if dev:
-                        for k in INTERVENTIONS:
-                            row["intervene_" + k] = item["losses"]["intervene_" + k]
                 raw = {
                     "identity": identity,
                     "scores": current,

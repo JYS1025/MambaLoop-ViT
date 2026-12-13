@@ -10,7 +10,7 @@ import numpy as np
 from experiments.feedback.verify import check_inputs, close, digest, json_hash, require, tables
 
 from .probe_stats import probe_summary
-from .statistics import HEADS, NAMES, summarize
+from .statistics import HEADS, INTERVENTIONS, NAMES, summarize
 
 HERE = Path(__file__).parent
 TYPES = ("mlp", "bimamba")
@@ -210,8 +210,9 @@ def verify(folder, prior):
                 item["grid_checks"] > 0 and item["loss_checks"] > 0 and item["greedy_checks"] > 0,
                 "Missing native model comparisons",
             )
+        methods = NAMES + tuple("intervene_" + k for k in INTERVENTIONS) if is_dev else NAMES
         for r in rows:
-            require(all(1 <= int(r[k + "_tokens"]) <= 32 for k in NAMES), "Invalid greedy answer length")
+            require(all(1 <= int(r[k + "_tokens"]) <= 32 for k in methods), "Invalid greedy answer length")
         disjoint(rows, train)
         close(summarize(rows, dev=is_dev), summary)
     reserve = scores["reserve"]

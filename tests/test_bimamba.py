@@ -147,6 +147,46 @@ def test_gate_reserve_excludes_images_ids_unbalanced_and_text_duplicates():
     assert groups(source, [{"id": "b", "image_id": "9"}]) == {"8": ["a", "e"]}
 
 
+def test_answer_change_is_distinct_from_a_score_change(monkeypatch):
+    from contextlib import nullcontext
+
+    from experiments.feedback import evaluate
+
+    # Both guesses are wrong. Whitespace alone must not count as a change.
+    names = ("ref", "mean", "shuffled", "full")
+    features = dict(zip(names, torch.tensor([0, 1, 0, 2], dtype=torch.bfloat16), strict=True))
+    item = {
+        "question_id": "q",
+        "image_id": "i",
+        "pixels": torch.zeros(1),
+        "prompt": {"input_ids": torch.zeros(1, 2)},
+        "losses": dict.fromkeys(names, 0.5),
+        "features": features,
+    }
+    tokenizer = SimpleNamespace(decode=lambda ids, **_: ["cat", "cat ", "dog"][ids[0]])
+    ds = SimpleNamespace(
+        records=[{"id": "q", "answer": "car"}], processor=SimpleNamespace(tokenizer=tokenizer)
+    )
+    monkeypatch.setattr(evaluate, "cuda_batch", lambda x: x)
+    monkeypatch.setattr(torch.Tensor, "cuda", lambda t: t)
+    monkeypatch.setattr(torch, "autocast", lambda *a, **kw: nullcontext())
+    monkeypatch.setattr(evaluate, "native_tokens", lambda engine, data, pixels, f, cap: [int(f)])
+    (row,) = evaluate.score_answers(
+        [item],
+        ds,
+        None,
+        {"max_new_tokens": 1},
+        {},
+        True,
+        names=names,
+        comparisons=[(k, "ref") for k in names[1:]],
+    )
+    assert row["mean_answer_changed"] == 0 and row["mean_visual_equal"] == 0
+    assert row["shuffled_visual_equal"] == 1 and row["shuffled_answer_changed"] == 0
+    assert row["full_answer_changed"] == 1 and row["ref_correct"] == row["full_correct"] == 0
+    assert not {"cat", "car", "dog"}.intersection(row.values())
+
+
 def test_image_cluster_bootstrap_and_effects():
     rows = []
     # Three questions but only two independent images. The first image is
@@ -168,7 +208,11 @@ def test_image_cluster_bootstrap_and_effects():
                 ]:
                     row[k + "_" + name] = x
         for key, n in [("mean", 0.2), ("full", -0.1), ("shuffled", 0)]:
-            row["intervene_" + key] = row["bimamba_loop_nll"] + n
+            prefix = "intervene_" + key + "_"
+            row[prefix + "nll"] = row["bimamba_loop_nll"] + n
+            row[prefix + "correct"] = 1 if key == "full" else row["bimamba_loop_correct"]
+            row[prefix + "visual_equal"] = int(key == "shuffled")
+            row[prefix + "answer_changed"] = int(j == 1 and key != "shuffled")
         rows.append(row)
     result = summarize(rows, dev=True)
     diff = result["comparisons"]["bimamba_loop_minus_bimamba_direct"]
@@ -176,8 +220,14 @@ def test_image_cluster_bootstrap_and_effects():
     assert diff["accuracy_pp"]["estimate"] == pytest.approx(100 / 3)
     assert diff["accuracy_pp"]["ci95"] == [0, 100]
     assert result["difference_of_loop_effects"]["accuracy_pp"] == diff["accuracy_pp"]
-    assert result["interventions"]["mean"]["estimate"] == pytest.approx(0.2)
-    assert result["interventions"]["shuffled"]["ci97_5"] == [0, 0]
+    changes = result["interventions"]
+    assert changes["mean"]["nll"]["estimate"] == pytest.approx(0.2)
+    assert changes["shuffled"]["nll"]["ci97_5"] == [0, 0]
+    assert changes["shuffled"]["equal_visual_inputs"] == 3
+    assert changes["mean"]["changed_answers"] == 1 and changes["mean"]["gains"] == 0
+    assert changes["full"]["gains"] == 1
+    with pytest.raises(ValueError, match="Inconsistent intervention"):
+        summarize([{**rows[0], "intervene_shuffled_answer_changed": 1}, *rows[1:]], dev=True)
     disjoint(rows, [{"image_id": "c", "question_id": "d"}])
     with pytest.raises(ValueError, match="image_id"):
         disjoint(rows, [{"image_id": "a", "question_id": "d"}])
