@@ -19,6 +19,16 @@ $Z=\mathrm{LN}(W[H/s(H); (C-H)/s(H)]+b+P)$. A pair of independent Mamba-2 blocks
 
 The proposal comes from [the first feedback study](../feedback/README.md). That study applies a localization gate **before** the candidate. Here an auxiliary patch classifier provides the same supervision to the shared representation while the acceptance readout learns through the answer-token loss. The MLP comparator replaces the two scans with independent 128→456→128 GELU projections. Every other trainable component has the same initialization. The first output of every model equals the frozen reference. After training, bypassing the modules recovers that reference.
 
+## Which parts have prior evidence?
+
+| Study | What changes with depth | What this experiment tests |
+| --- | --- | --- |
+| [Vision-MoR, AAAI 2026](https://doi.org/10.1609/aaai.v40i6.42471) | A shifted-window router assigns recursion depth to individual patches. Patches can exit early. | All patches complete the second traversal in Loop. The gate controls how much of the computed change to accept. Closing it saves no block calls. |
+| [LoopLook, Sections 3–4 and Appendix D](https://arxiv.org/html/2610.30824v1) | A question, a visual summary and the loop index modulate the shared window. An exit head selects a depth and a router combines states per token. | Direct and Loop learn separate question-conditioned heads with a common training budget. The vision weights are fixed and there is no adaptive stopping. |
+| [LoopUS, equations 3–5](https://arxiv.org/pdf/2605.11011#page=4) | A pretrained language model interpolates the current state with a recurrent proposal using a residual-dependent decay per token and channel. | Independent forward and reverse Mamba-2 scans mix visual patches before predicting one scalar per patch. The MLP control has 136 fewer parameters per head. |
+
+[LoopLook Table 5](https://arxiv.org/html/2610.30824v1#S4.T5) reports a three-benchmark mean of 68.5 for the full Qwen2.5-VL-3B model and 64.1 for a separately trained one-pass model with question modulation. The fixed-depth rows keep the full model weights and vary only the inference budget. The study trained visual LoRA and new modules on 100K Visual CoT examples. Its 4.4-point difference cannot be used as an expected GQA exact-match gain for a frozen Qwen3.5-2B tower.
+
 ## Dependencies and inference
 
 The core project and CPU tests do not load any Mamba kernels. The tested optional environment uses CPython 3.12, Linux x86-64, PyTorch 2.6.0+cu124 with the old C++ ABI and Triton 3.2.0. Start from the [project environment](../../README.md#reproduce-training). Install the two optional wheels separately. The [installer](../../scripts/install_mamba2.py) checks SHA-256 before installation and uses no dependency resolver. The source is the official [state-spaces/mamba release](https://github.com/state-spaces/mamba/releases/tag/v2.3.2.post1). It requires no changes to Transformers. The experiment uses PyTorch's depthwise convolution and the official SSD kernels with `use_mem_eff_path=False`. Leave the optional `causal-conv1d` extension out of this environment.

@@ -185,3 +185,14 @@ After reviewing the two localization measurements, we specified a [within-window
 ## Follow-up
 
 [The candidate-gate study](../bimamba/README.md) separates the auxiliary patch classifier from the final update decision. A bidirectional Mamba-2 gate can observe the actual proposed change, with a parameter-matched MLP and a one-pass control. It uses the fixed 24K continuation prefix and a further image-disjoint validation subset. Its results remain separate from this experiment.
+
+## Rebuild the figures and report
+
+The renderers read the published tables and run on CPU. They use NumPy, ReportLab, FontTools, DejaVu Sans and Poppler's `pdftoppm`. Set `FONT_DIR` to the directory containing `NanumGothic-Regular.ttf` and `NanumGothic-Bold.ttf` for Korean text.
+
+```bash
+python scripts/feedback/plots.py
+python scripts/feedback/report.py --pages 123567 --path preview.pdf
+```
+
+Omit both options on the second command for the full PDF after the Entry and portable checks. The [release script](../../scripts/feedback/release.py) collects the numerical outputs of this specific experiment. It checks the original plans and rejects changes to published tables.

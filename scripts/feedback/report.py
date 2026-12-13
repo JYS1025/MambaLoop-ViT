@@ -34,7 +34,7 @@ ORANGE = "#AD4126"
 BLUE = "#245CA1"
 REDPALE = "#FFF1EB"
 WHITE = "#FFFFFF"
-REF = "https://github.com/JYS1025/MambaLoop-ViT/blob/e50a29b3d8d76ee23ce86350e19e7410e9e1ab9d/"
+REF = "https://github.com/JYS1025/MambaLoop-ViT/blob/main/"
 GQA = "https://cs.stanford.edu/people/dorarad/gqa/download.html"
 CMAP = {}
 for k, f in [
@@ -123,7 +123,7 @@ def head(no, section, title, lead):
 def endnote(item, url=None):
     rule(L, R, 789)
     txt(L, 808, item, 8.7, TEAL if url else GRAY, "K", maxw=B - 58, url=url)
-    txt(R, 808, f"{page}   /   8", 8.8, GRAY, "DB", "right")
+    txt(R, 808, f"{page}   /   {page_count}", 8.8, GRAY, "DB", "right")
     c.showPage()
 
 
@@ -911,33 +911,32 @@ def resources():
     )
 
 
-if __name__ == "__main__":
-    p = argparse.ArgumentParser()
-    p.add_argument("--data", type=Path, default=ROOT / "results/feedback")
-    p.add_argument("--pages", default="12345678")
-    p.add_argument("--path", type=Path, default=ROOT / "results/feedback/feedback_ko.pdf")
-    args = p.parse_args()
-    data = args.data
-    c = Canvas(str(args.path), pagesize=A4, initialFontName="K", invariant=True, pageCompression=1)
+def render(folder, output, name, chapters, pages=None):
+    """Keep section numbering intact when previewing selected pages."""
+    global c, data, issues, page_count
+    data, issues, page_count = folder, [], len(chapters)
+    c = Canvas(str(output), pagesize=A4, initialFontName="K", invariant=True, pageCompression=1)
     c.setCreator("MambaLoop-ViT")
     c.setAuthor("MambaLoop-ViT")
-    c.setTitle("질문을 반영한 비전 인코더 반복과 GQA 성능")
-    issues = []
-    for i, name in enumerate(
-        [
-            "overview",
-            "concept",
-            "development",
-            "replication",
-            "diagnosis",
-            "readout",
-            "exploration",
-            "resources",
-        ],
-        1,
-    ):
-        if str(i) in args.pages:
-            globals()[name]()
+    c.setTitle(name)
+    for i, chapter in enumerate(chapters, 1):
+        if pages is None or str(i) in pages:
+            chapter()
     c.save()
     if issues:
         raise RuntimeError(issues)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--data", type=Path, default=ROOT / "results/feedback")
+    p.add_argument("--pages")
+    p.add_argument("--path", type=Path, default=ROOT / "results/feedback/feedback_ko.pdf")
+    args = p.parse_args()
+    render(
+        args.data,
+        args.path,
+        "질문을 반영한 비전 인코더 반복과 GQA 성능",
+        [overview, concept, development, replication, diagnosis, readout, exploration, resources],
+        args.pages,
+    )
