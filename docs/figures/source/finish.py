@@ -25,7 +25,7 @@ def finish(directory: Path, name: str):
         if geom is not None and geom.get("prst") == "roundRect":
             # At 50% corner radius a square is circular, retaining its four anchor sites.
             radius = "50000" if label in ("multiply", "add") else "9000"
-            ET.SubElement(geom.find("a:avLst", NS), "{%s}gd" % NS["a"], name="adj", fmla="val " + radius)
+            ET.SubElement(geom.find("a:avLst", NS), ET.QName(NS["a"], "gd"), name="adj", fmla="val " + radius)
     parts[part] = ET.tostring(slide, encoding="UTF-8", xml_declaration=True, standalone=True)
     with ZipFile(directory / (name + ".pptx"), "x", compression=ZIP_DEFLATED) as out:
         for key, content in parts.items():
@@ -33,5 +33,5 @@ def finish(directory: Path, name: str):
 
 
 if __name__ == "__main__":
-    for variant in ("bimamba", "gru"):
+    for variant in ("bimamba", "gru", "architecture"):
         finish(Path(sys.argv[1]), variant)

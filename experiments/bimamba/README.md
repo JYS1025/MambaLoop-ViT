@@ -4,6 +4,10 @@ The [protocol](protocol.md) fixes two comparisons on the same questions. Does an
 
 [![The corrected input traverses the same frozen window. Mamba accepts a fraction of the resulting candidate difference.](../../results/bimamba/architecture.png)](../../results/bimamba/architecture.pdf)
 
+**Figure 3. Question-guided Bi-Mamba acceptance.** Loop and Direct use separate training runs. Each patch receives one scalar after the candidate has been computed. Patch 2 is highlighted to show how the two directions align.
+
+[Vector PDF](../../results/bimamba/architecture.pdf) · [Editable PowerPoint](../../results/bimamba/architecture.pptx) · [Figure sources and checks](../../docs/figures/)
+
 ## How this differs from the initial proposal
 
 The [original formulation](../../docs/mamba_gated_looped_vision.pdf) proposed repeating a transformer window on its own output. We observed substantial drift under unadapted repetition. Here the Qwen3.5 tower first computes $H=F(X)$, where $X$ is the input to block 12. A small proposal network reads $X$, $H$ and the standalone question embeddings. Let $P$ denote its hidden states, $D=0.2\tanh(W_d P)$ the proposed direction and $s(\cdot)$ the per-patch RMS over channels. The [direction projection](../feedback/encoder.py) has no bias and its weights start at zero. The [acceptance readout](model.py) starts with zero weights and bias $-2$, so the gate initially accepts about 11.9% of a zero correction.

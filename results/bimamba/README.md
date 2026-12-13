@@ -4,6 +4,10 @@
 
 [![Candidate generation and patch acceptance](architecture.png)](architecture.pdf)
 
+**Figure 3. Question-guided Bi-Mamba acceptance.** Loop and Direct use separate training runs. Each patch receives one scalar after the candidate has been computed. Patch 2 is highlighted to show how the two directions align.
+
+[Vector PDF](architecture.pdf) · [Editable PowerPoint](architecture.pptx) · [Figure sources and checks](../../docs/figures/)
+
 ## Verified inputs and implementation
 
 The [GPU preflight](preflight.json) used Qwen3.5-2B on a 20 GiB A100 partition with FP32 vision and a frozen NF4/BF16 decoder. The actual head sizes are 1,269,274 parameters for the bidirectional Mamba-2 model and 1,269,138 for the MLP. Both one-pass and repeated candidates reproduce the native output at initialization. Changing the second image in a batch left the first sequence unchanged. Both directional modules received gradients and updated during the single-example fit.

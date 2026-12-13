@@ -14,7 +14,7 @@ engine="$repo/ports/claude/paper-figure/scripts"
 
 node "$src/build.mjs" "$repo" "$out"
 "$FIGURE_PYTHON" "$src/finish.py" "$out"
-for name in bimamba gru; do
+for name in bimamba gru architecture; do
     "$FIGURE_PYTHON" "$engine/render.py" "$out/$name.pptx" "$out/$name"
     cp "$out/$name/$name.pdf" "$out/$name.pdf"
     pdftoppm -png -singlefile -r 300 "$out/$name.pdf" "$out/$name"

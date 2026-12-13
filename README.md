@@ -12,7 +12,7 @@ The implementation covers ordinary vision LoRA fine-tuning, ungated repetition, 
 
 **Figure 1. Spatial gating in the Bi-Mamba proposal.** The first pass uses the original vision blocks. At K=1 the encoder skips refinement. Each additional pass reuses those blocks and lets the gate scale the change for each token. In panel (c), follow patch 2 through both scan directions. The two outputs for that patch are aligned before fusion. Each scan starts fresh for every image and refinement step.
 
-[Vector PDF](docs/figures/bimamba.pdf) · [Editable PowerPoint](docs/figures/bimamba.pptx) · [Evaluated GRU architecture](#what-the-gru-learns) · [Figure sources and checks](docs/figures/)
+[Vector PDF](docs/figures/bimamba.pdf) · [Editable PowerPoint](docs/figures/bimamba.pptx) · [GRU control](#what-the-gru-learns) · [Question-guided Bi-Mamba](#candidate-acceptance-with-bi-mamba) · [Figure sources and checks](docs/figures/)
 
 ## Results at 100K examples
 
@@ -39,12 +39,6 @@ The [evaluation plan](experiments/feedback/protocol.md) compares the two heads a
 
 On each of two sets of 8,000 questions, the primary Loop model answered two more questions correctly than Direct. Both image-level intervals include zero. A second initialization gave four fewer correct answers on the additional test-dev questions and two more on the independent validation images. Both times the one-pass Direct features were more informative for the linear foreground probe. See the [paired evidence](results/feedback/README.md) and [nine-page report in Korean](results/feedback/feedback_ko.pdf).
 
-## Candidate acceptance with Bi-Mamba
-
-[![A first pass yields H. A question-conditioned correction either updates H directly or edits the original window input for another pass. A bidirectional Mamba-2 scan gates the resulting difference.](results/bimamba/architecture.png)](results/bimamba/architecture.pdf)
-
-The [new gate](experiments/bimamba/model.py) scores the realized change at the **output** of the repeated blocks. Two independent Mamba-2 scans run in restored raster order. The [experiment](experiments/bimamba/README.md) controls for the extra traversal using a one-pass candidate and for spatial mixing using a patchwise MLP. The heads contain 1,269,274 and 1,269,138 trainable parameters respectively. The original Qwen3.5 K=1 checkpoint remains frozen.
-
 ## What the GRU learns
 
 ![The Qwen3.5-2B control repeats blocks 12–19. At K=3 two calls to a shared GRU cell carry a separate state for patch 2 and yield two scalar gates.](docs/figures/gru.png)
@@ -69,6 +63,16 @@ At K=2 the gate runs once. At K=3 it can use memory from the previous refinement
 For the trained K=2 checkpoint the gate mean was **0.1166** across 481,152 tokens. Bypassing the extra pass at inference kept 968 of 1,000 answers unchanged and reduced accuracy from 69.5% to 69.1%. Replacing the learned gate with the constant `sigmoid(−2)` preserved 127 of 128 answers in the pilot and [991 of 1,000 on the full development set](results/feedback/history/greedy/scores.csv). A separately trained constant-gate control under the same PiSSA setup would help isolate learned selectivity.
 
 [Fixed-weight comparisons](results/feedback/README.md#does-a-trained-model-actually-use-the-extra-passes) · [Diagnostic report in Korean](results/feedback/history/loop_mechanism_ko.pdf) · [Intervention data](results/gate_k2/) · [Gate distributions](results/gate_k2/distribution.png) · [Analysis in Korean](reports/gru_gating/gate_collapse_100k/analysis_ko.txt)
+
+## Candidate acceptance with Bi-Mamba
+
+[![A first pass yields H. A question-conditioned correction either updates H directly or edits the original window input for another pass. A bidirectional Mamba-2 scan gates the resulting difference.](results/bimamba/architecture.png)](results/bimamba/architecture.pdf)
+
+**Figure 3. Question-guided Bi-Mamba acceptance.** The question guides the proposal and also enters the frozen decoder. The first pass produces $H$ and retains its input $X$. Loop edits $X$ and runs the same eight blocks again. The [gate](experiments/bimamba/model.py) sees the resulting difference $C-H$ before deciding how much to accept for each patch. Direct is trained separately and edits $H$ in one pass.
+
+[Vector PDF](results/bimamba/architecture.pdf) · [Editable PowerPoint](results/bimamba/architecture.pptx) · [Equations and implementation](experiments/bimamba/) · [Results](results/bimamba/)
+
+The [experiment](experiments/bimamba/README.md) controls for the extra traversal using a one-pass candidate and for spatial mixing using a patchwise MLP. The heads contain 1,269,274 and 1,269,138 trainable parameters respectively. The original Qwen3.5 K=1 checkpoint remains frozen.
 
 ## Inspect the data without a GPU
 
