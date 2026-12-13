@@ -1,0 +1,5 @@
+comparison,control,sft,first_only,full,gains,recoveries,new,losses,net_vs_first,net_vs_sft
+ak3,ak1,701,639,671,99,84,15,67,32,-30
+pk2,pk1,693,681,683,48,31,17,46,2,-10
+gk2,pk1,693,691,695,12,5,7,8,4,2
+gk3,pk1,693,705,696,6,3,3,15,-9,3

@@ -31,6 +31,8 @@ The [Korean diagnostic report](history/loop_mechanism_ko.pdf) separates changing
 
 The K=3 attention model recovered 32 correct answers on net by using all three passes. The separately trained K=1 model still answered 30 more questions correctly. The GRU control used a constant gate of sigmoid(−2) at each extra pass. At K=2 it reproduced 991 of the 1,000 learned-gate answers. These [paired changes](history/greedy/contrasts.csv) resample images 5,000 times.
 
+The [question-level breakdown](history/diagnosis/) shows which answers changed. Of the 99 questions the K=3 model recovered after its first pass, 84 were already correct under the separate SFT. The analysis also links a frozen visual readout to the actual VQA answers for 96 questions with an unambiguous object match.
+
 [Aligning the merged tokens](history/alignment/generated_contrasts.csv) to the one-pass reference using ridge regression on paired training images raised unadapted K=3 accuracy from 38.4% to 57.6%. After training, the same intervention moved attention K=3 from 67.1% to 67.4% and PiSSA K=2 from 68.3% to 65.3%. This supports a mismatch at the decoder input before adaptation. The trained models show no consistent benefit from this map. The [visual probes](history/boxes/probe_contrasts.csv) test separate aspects of object, color and spatial information. These exploratory results motivated retaining the original window input in the feedback models below.
 
 ## Exact match
