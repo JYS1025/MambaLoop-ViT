@@ -1,0 +1,109 @@
+{
+  "questions": 8000,
+  "images": 8000,
+  "entry": {
+    "correct": 5731,
+    "accuracy_pct": 71.6375,
+    "nll": 0.41813293228904047
+  },
+  "comparisons": {
+    "loop_minus_entry": {
+      "accuracy_pp": {
+        "estimate": 0.3,
+        "ci95": [
+          0.04968750000000011,
+          0.5625
+        ],
+        "ci97_5": [
+          0.0,
+          0.6
+        ]
+      },
+      "nll": {
+        "estimate": -0.0008930855295067204,
+        "ci95": [
+          -0.0017728794814482057,
+          2.5090693435975553e-05
+        ],
+        "ci97_5": [
+          -0.0018931870495321461,
+          0.00014815074684206678
+        ]
+      },
+      "gains": 65,
+      "losses": 41
+    },
+    "direct_minus_entry": {
+      "accuracy_pp": {
+        "estimate": 0.275,
+        "ci95": [
+          -0.025,
+          0.575
+        ],
+        "ci97_5": [
+          -0.0625,
+          0.625
+        ]
+      },
+      "nll": {
+        "estimate": -0.001991411892283054,
+        "ci95": [
+          -0.0034012972507098766,
+          -0.0006372283435220288
+        ],
+        "ci97_5": [
+          -0.003613326951939085,
+          -0.00045521609276831336
+        ]
+      },
+      "gains": 85,
+      "losses": 63
+    },
+    "base_minus_entry": {
+      "accuracy_pp": {
+        "estimate": 0.2,
+        "ci95": [
+          -0.0875,
+          0.4875
+        ],
+        "ci97_5": [
+          -0.125,
+          0.525
+        ]
+      },
+      "nll": {
+        "estimate": 0.00024329211712318966,
+        "ci95": [
+          -0.0008833420034666588,
+          0.001332614605611678
+        ],
+        "ci97_5": [
+          -0.001037687563700895,
+          0.001473339090544706
+        ]
+      },
+      "gains": 71,
+      "losses": 55
+    }
+  },
+  "role": "independent",
+  "reference_sha256": "e46387198634e1040834797008df04e3d9b0137b82ec0cdaaf8cee69d53dfcfe",
+  "entry_sha256": "1adda96d70d21ec7d5ab6c167ab7d74c90f201fbb338e56ed7032f51393b68e3",
+  "plan_sha256": "4cdb91a0bffd7aa8a26140aa3e7c227a73232c0a9aac7df6b0844a2081aba78f",
+  "checks": {
+    "vision_grid_checks": 47,
+    "loss_shapes": 87,
+    "loss_checks": 126,
+    "loss_seconds": 283.60750677622855,
+    "greedy_seconds": 681.0297389533371,
+    "prompt_lengths": 90,
+    "greedy_checks": 169,
+    "prefix_fallbacks": 5
+  },
+  "memory": {
+    "peak_allocated_gib": 3.0804738998413086,
+    "peak_reserved_gib": 3.203125,
+    "current_free_gib": 14.59405517578125,
+    "cuda_visible_total_gib": 19.9959716796875
+  }
+}

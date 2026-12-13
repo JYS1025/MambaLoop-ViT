@@ -1,6 +1,6 @@
 # One-pass and two-pass feedback in Qwen3.5-2B
 
-[Implementation and commands](../../experiments/feedback/README.md) · [Initial plan](../../experiments/feedback/protocol.md) · [Image replication](../../experiments/feedback/replication.md) · [Initialization check](../../experiments/feedback/robustness.md)
+[Korean report](feedback_ko.pdf) · [Implementation and commands](../../experiments/feedback/README.md) · [Initial plan](../../experiments/feedback/protocol.md) · [Image replication](../../experiments/feedback/replication.md) · [Initialization check](../../experiments/feedback/robustness.md)
 
 **The new feedback loop preserved performance close to a strong one-pass model. These data do not establish an accuracy benefit from the second traversal.** The one-pass correction was cheaper, had lower answer NLL on both reserved sets and yielded better linear localization scores. The modest gain of Loop over the frozen model in development includes extra training, question conditioning, added parameters and spatial supervision.
 
@@ -61,6 +61,18 @@ The registered primary contrasts on additional test-dev are Loop minus Base and 
 
 On new images, Loop won with both initializations on 23 questions and Direct won with both on 26. On 148 questions a difference in correctness appeared only once. Another 12 reversed direction. The [breakdown](by_type.csv) keeps both seeds inside each image draw. Subgroups are descriptive and were examined after observing the aggregate results. See the [primary](heldout/summary.json), [replication](independent/summary.json), [second initialization](seed43/heldout/summary.json) and [second replication](seed43/independent/summary.json) records for unrounded statistics.
 
+### Is the deeper first-pass feature useful at the same correction point?
+
+In the [Entry control](../../experiments/feedback/entry_plan.md), the head sees the outputs of blocks 11 and 3. Loop sees the outputs of blocks 11 and 19. Both correct the input of block 12, have 738,817 trainable parameters and use the same 24K examples with seed 42. Entry executes the window once. The extra pass gives Loop access to a deeper feature before it edits the input. This comparison was specified after looking at development results and before either additional assessment.
+
+| Split | Entry | Loop | Gains / losses | Loop − Entry, pp | Paired 95% interval | NLL difference |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Development](entry/dev/summary.json) | 69.4000% | 70.2000% | 12 / 4 | +0.8000 | [+0.0000, +1.6000] | +0.000347 |
+| [Additional test-dev](entry/heldout/summary.json) | 61.1750% | 61.0500% | 71 / 81 | −0.1250 | [−0.4418, +0.1942] | +0.000526 |
+| [New images](entry/independent/summary.json) | 71.6375% | 71.9375% | 65 / 41 | +0.3000 | [+0.0497, +0.5625] | −0.000893 |
+
+On the new images, Loop recovered 65 errors and introduced 41. Its 95% interval excludes zero, while the 97.5% interval touches zero. The point estimate reversed on the additional test-dev questions. The two sets have distinct sampling rules. This secondary comparison offers limited evidence for using the deeper features at the window input. The less expensive Direct head remained within two correct answers of Loop on both sets.
+
 ## Where the correction went
 
 A strong gate signal need not mean a stronger visual output. On development images the mean foreground-minus-background gate value was +0.268 for Loop and +0.290 for Direct. The relative change of the merged visual features differed by just 0.97 percentage points between foreground and background for Loop, versus 2.40 for Direct. The mean norm of the merged change relative to Base was about 8.7% for Loop and 10.0% for Direct. Most components still differed after the BF16 interface. The intervention checks are in [diagnostics](diagnostics/summary.json).
@@ -78,20 +90,39 @@ Fit one linear foreground readout per method on frozen FP32 merged tokens, using
 
 The extra traversal retained little of Direct's increase in linearly readable location information. This is compatible with a spatial correction being spread or transformed by the repeated layers. The paired result does not isolate which transformer operations caused the change. These [probe scores](readout/summary.json) use additional supervision and question-conditioned features. They cannot establish improved general image recognition.
 
+### How far does an update travel?
+
+A [development diagnostic](../../experiments/feedback/transport_plan.md) restricted the input correction to the quarter of patches with the largest gates, without consulting annotations. After block 19, the other three quarters accounted for **41.96% and 45.65%** of the squared change in hidden states for the two head seeds. Holding every attention residual at its first-pass value kept the unmarked patches exactly unchanged through the repeated window. This identifies attention as the path for the spread in this intervention.
+
+We then kept the full learned input correction and independently held attention, the MLP or both at their first-pass contributions within the eight blocks. The final four blocks and merger ran normally. The AUC below measures how well the **size of the change** in each merged token ranks question-relevant locations on 902 usable examples. This is separate from the fitted linear readout above. Answer scores use all 1,000 questions.
+
+| Seed | Held contribution | Change-map AUC | Foreground gap, pp | Exact match | NLL |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 42 | None | 0.5761 | 0.97 | 70.2% | 0.46793 |
+| 42 | Attention | 0.6338 | 1.51 | 70.1% | 0.46812 |
+| 42 | MLP | 0.5799 | 0.38 | 69.7% | 0.46848 |
+| 42 | Both | 0.6087 | 0.35 | 69.5% | 0.46823 |
+| 43 | None | 0.5883 | 1.54 | 69.5% | 0.46705 |
+| 43 | Attention | 0.6470 | 2.32 | 69.3% | 0.46772 |
+| 43 | MLP | 0.6110 | 0.83 | 69.8% | 0.46828 |
+| 43 | Both | 0.6564 | 0.67 | 69.4% | 0.46804 |
+
+Holding attention increased AUC by 0.0577 [0.0519, 0.0634] and 0.0587 [0.0528, 0.0648]. Exact match moved by −0.1 [−0.80, +0.60] and −0.2 [−0.81, +0.40] points. The [paired 95% intervals](transport/summary.json) describe the same development examples. The intervention affects both the marked patches and their neighbors. It shows how attention distributes the update. The evidence does not establish that this spread caused the original accuracy gap.
+
 ### Development-only interventions
 
 The [spatial resampling experiment](views_dev/summary.json) achieved 70.2% and the [two-scale version](scales_dev/summary.json) achieved 70.5%. [Reallocating the correction after the repeated blocks](exit_dev/summary.json) produced 69.7% despite stronger foreground contrast. None cleared its specified criteria. We stopped those variants at development. The [candidate-gate study](../../experiments/bimamba/) separately learns acceptance after the candidate using a new assessment split.
 
 ## Cost and reproducibility
 
-| Model | Block visits | Median image encode | Estimated visual GFLOP | Median native generation |
+| Model | Block visits | Median image encode | Mean visual GFLOP | Median native generation |
 | --- | ---: | ---: | ---: | ---: |
-| Base | 24 | 46.40 ms | 352.10 | 342.40 ms |
-| Direct | 24 | 47.73 ms | 352.57 | 336.42 ms |
-| Loop | 32 | 62.97 ms | 467.21 | 349.19 ms |
+| Base | 24 | 46.40 ms | 346.41 | 342.40 ms |
+| Direct | 24 | 47.73 ms | 346.87 | 336.42 ms |
+| Loop | 32 | 62.97 ms | 459.65 | 349.19 ms |
 
 [Timing](cost/summary.json) covers 64 development questions after warm-up on one 20 GiB A100 partition. Each call encodes the image afresh with cached geometry. Vision times use the median of three runs per question. Native greedy generation includes a fresh vision pass and excludes image decoding and tokenization. Its runtime varies with answer length. FLOP counts omit elementwise work, normalization and language operations.
 
-The primary pair took about 4.3 hours of logged updates, with a sampled device peak of 15.34 GiB. The [numerical controls](checks/) include the original Qwen comparison, decoder graph checks and an optimizer resume test. During seed 43 a server interruption required restarting from the 12K checkpoint and replaying 48 logged steps. Losses, reported gradient norms and other numerical fields matched exactly, excluding timing and memory. The training budget counts each question once. Pre-interruption decoder replay counters were lost. See the [recovery data](seed43/run/interruption.json).
+The primary pair took about 4.3 hours of logged updates, with a sampled device peak of 15.34 GiB. The [numerical controls](checks/) include the original Qwen comparison, decoder graph checks and an optimizer resume test. The [adapter check](checks/suite_checks.json) matched all 96 pairs of FP32 visual outputs and generated token sequences across six paths on 16 development questions. During seed 43 a server interruption required restarting from the 12K checkpoint and replaying 48 logged steps. Losses, reported gradient norms and other numerical fields matched exactly, excluding timing and memory. The training budget counts each question once. Pre-interruption decoder replay counters were lost. See the [recovery data](seed43/run/interruption.json).
 
-From the project root, run `python -m experiments.feedback.verify --primary-only` with NumPy. This recomputes tables, selection, consistency, costs and intervals from recorded numerical traces. The [runbook](../../experiments/feedback/README.md) covers training, data preparation and portable inference. The released files contain no source images, raw questions, reference answers or generated strings. GPU predictions require the separate data, model and adapters.
+From the project root, run `python -m experiments.feedback.verify` with NumPy. This recomputes tables, selection, consistency, costs and intervals from recorded numerical traces. The [runbook](../../experiments/feedback/README.md) covers training, data preparation and portable inference. The released files contain no source images, raw questions, reference answers or generated strings. GPU predictions require the separate data, model and adapters.

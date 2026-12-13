@@ -1,0 +1,11 @@
+{
+  "format": "visual-feedback-controls-v1",
+  "primary": "48e4afa352fc64ffec0618ba5ada25ea6e22429443ce6ec695c0cf030fb06da7",
+  "selected": 24000,
+  "source": {
+    "entry": "1adda96d70d21ec7d5ab6c167ab7d74c90f201fbb338e56ed7032f51393b68e3",
+    "seed43": "c187ebb343aeee71d4842ab2c60551dcef8c3d6608510f4ec80f490eb5bae078"
+  },
+  "weights": "b98a049c0a7c7b89f768d985e1a2d27b40ed39c2ee8ebeb0fe9da660700fd014",
+  "parameters": "b01372734f4f904787dac22a30d932d8ea86c8ed596edb677b66ef3257d3fdb0"
+}

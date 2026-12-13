@@ -196,7 +196,7 @@ def overview():
         "주 실험의 결론",
         "두 평가 모두 8천 문항에서 두 문항 차이",
         [
-            "시각 블록을 다시 실행한 Loop가 한 번만 보정한 Direct보다 각 평가에서 두 문항을 더 맞혔다.",
+            "시각 블록을 두 번 실행한 Loop가 한 번만 실행한 Direct보다 두 평가에서 각각 두 문항을 더 맞혔다.",
             "두 차이 모두 95% 신뢰구간에 0이 포함됐다. 반복이 정답률을 높인다고 결론짓기에는 근거가 약하다.",
         ],
     )
@@ -242,7 +242,7 @@ def overview():
                     str(detail["gains"]),
                     str(detail["losses"]),
                     signed(acc["estimate"], 4),
-                    ci(acc["ci95"], 3),
+                    ci(acc["ci95"], 4),
                 ]
             )
     matrix(
@@ -265,7 +265,7 @@ def overview():
     )
     panel(
         619,
-        "현재 운용 기준은 한 번 실행하는 경로다.",
+        "추가 학습을 한다면 한 번만 실행하는 Direct를 권한다.",
         [
             "Direct는 Loop와 학습량과 파라미터 수가 같다. 두 평가 모두 정답 손실은 Direct가 더 낮았고,",
             "시각 인코딩 중앙값은 Direct 47.7ms, Loop 63.0ms였다. 추가 학습 비용 없이 쓸 기준은 Base다.",
@@ -275,7 +275,7 @@ def overview():
     )
     lines(
         746,
-        ["2~3쪽은 설계와 학습, 4쪽은 재현성과 비교군, 5~7쪽은 공간 정보와 개입, 8쪽은 계산 비용을 다룬다."],
+        ["2~3쪽은 설계와 학습, 4쪽은 재현성과 비교군, 5~8쪽은 공간 정보와 개입, 9쪽은 계산 비용을 다룬다."],
         9.5,
         GRAY,
     )
@@ -489,7 +489,7 @@ def replication():
                     val(models["direct"]["accuracy_pct"], 4),
                     val(models["loop"]["accuracy_pct"], 4),
                     signed(acc["estimate"], 4),
-                    ci(acc["ci95"], 3),
+                    ci(acc["ci95"], 4),
                     signed(a["nll"]["estimate"], 5),
                 ]
             )
@@ -531,7 +531,7 @@ def replication():
                 val(old["entry"]["accuracy_pct"], 4),
                 val(summary(role)["by_model"]["loop"]["accuracy_pct"], 4),
                 signed(pct["estimate"], 4),
-                ci(pct["ci95"], 3),
+                ci(pct["ci95"], 4),
                 signed(a["nll"]["estimate"], 5),
             ]
         )
@@ -547,8 +547,8 @@ def replication():
     lines(
         611,
         [
-            "이 비교는 보정을 적용할 위치와 학습량을 고정한다. 더 뒤쪽 특징을 보려면 블록을 추가 실행해야 하므로",
-            "추가 연산 비용과 뒤쪽 특징의 효과는 함께 측정된다. Entry는 보조 실험이며 주 대조군은 Direct다.",
+            "Loop는 Entry보다 새 이미지에서 24문항을 더 맞혔지만 test-dev에서는 10문항을 덜 맞혔다.",
+            "새 이미지의 97.5% 구간은 0~0.60%p다. Entry는 보조 실험이며 주 대조군은 Direct다.",
         ],
         10.3,
     )
@@ -740,6 +740,109 @@ def readout():
     )
 
 
+def transport():
+    d = summary("transport")
+    paths = d["by_seed"]
+    head(
+        7,
+        "반복 구간의 작동 방식",
+        "일부 패치만 바꾸면 어디까지 전달될까",
+        [
+            "같은 입력과 가중치에서 어텐션 또는 MLP가 잔차에 더하는 값을 첫 실행 때의 값으로 고정했다.",
+            "두 성분을 모두 고정해도 입력 보정은 남는다. 반복 구간 뒤 네 블록과 병합기는 평소처럼 실행했다.",
+        ],
+    )
+    title(180, "게이트 값 상위 25%의 패치만 보정했을 때", "나머지 75%에서 발생한 변화의 비중")
+    stages = ["input", *(f"block{i}" for i in range(12, 20))]
+    left, right = L + 36, R - 20
+    high = max(v for r in paths.values() for v in r["off_support_energy"].values())
+    ceiling = max(0.04, np.ceil(high * 25) * 0.04)
+    for f in np.linspace(0, 1, 5):
+        y = 335 - f * 109
+        rule(left, right, y)
+        txt(left - 7, y + 3, val(100 * f * ceiling, 0) + "%", 8.8, GRAY, "D", "right")
+    ends = [val(100 * paths[k]["off_support_energy"]["block19"], 2) + "%" for k in ("42", "43")]
+    txt(R, 208, "19번 블록에서 " + " / ".join(ends), 9.4, INK, "KB", "right")
+    for index, (seed, color) in enumerate([("42", TEAL), ("43", BLUE)]):
+        x = L + 40 + index * 92
+        rule(x, x + 16, 205, color, 1.7, dashes=(4, 2) if index else None)
+        txt(x + 23, 208, "시드 " + seed, 9.3, color, "KB")
+        series = paths[seed]["off_support_energy"]
+        coords = []
+        for i, k in enumerate(stages):
+            x = left + i * (right - left) / 8
+            y = 335 - 109 * series[k] / ceiling
+            coords.append((x, y))
+            if not index:
+                txt(x, 351, "입력" if not i else str(11 + i), 9, GRAY, "K", "center")
+        for (x, y), (u, v) in pairwise(coords):
+            rule(x, u, y, color, 1.8, y1=v, dashes=(4, 2) if index else None)
+        for x, y in coords:
+            dot(x, y, 2.15, color)
+    lines(
+        376,
+        [
+            "가로축은 보정한 입력과 각 블록의 출력이다. 세로축은 전체 변화량 제곱합에서 직접 보정하지 않은",
+            "패치가 차지하는 비율이다. 반복 구간에서 어텐션을 고정하면 이 비율은 모든 블록에서 정확히 0이었다.",
+        ],
+        10.15,
+        lh=17,
+    )
+    title(430, "전체 패치의 보정을 유지한 채 잔차만 고정했을 때", "개발 1,000문항")
+    rows = []
+    for seed in ("42", "43"):
+        records = paths[seed]["by_path"]
+        for key, label in [
+            ("normal", "없음"),
+            ("hold_attn", "어텐션"),
+            ("hold_mlp", "MLP"),
+            ("hold_both", "둘 다"),
+        ]:
+            r = records[key]
+            after = r["stages"]["merger"]
+            rows.append(
+                [
+                    seed,
+                    label,
+                    val(r["accuracy_pct"], 1),
+                    val(r["nll"], 5),
+                    signed(100 * after["gap"], 2),
+                    val(after["auc"], 4),
+                ]
+            )
+    matrix(
+        444,
+        ["시드", "고정 성분", "정답률 %", "NLL", "영역 차이 (%p)", "위치 AUC"],
+        rows,
+        [45, 85, 78, 80, 126, 97],
+        (0, 2, 3, 4, 5),
+        height=20,
+        emphasize=(0, 4),
+        sz=9.4,
+    )
+    lines(
+        648,
+        [
+            f"마지막 두 열은 주석이 유효한 {d['spatial_questions']}문항에서 병합 토큰의 상대 변화량을 평가한다. 영역 차이는 관련 영역",
+            "평균에서 배경 평균을 뺀 값이다. AUC가 높으면 관련 위치에서 변화가 더 큰 경우가 많다.",
+        ],
+        10.0,
+        lh=16,
+    )
+    panel(
+        690,
+        "위치에 더 집중해도 정답률은 개선되지 않았다.",
+        [
+            "어텐션을 고정하면 두 시드에서 위치 AUC는 약 0.058 높아졌고 정답률은 각각 0.1, 0.2%p 낮아졌다.",
+            "어텐션은 보정한 패치의 특징도 바꾼다. 이 결과만으로 공간적 확산이 오답의 원인이라고 할 수 없다.",
+        ],
+        80,
+    )
+    endnote(
+        "탐색적 진단   /   transport/summary.json     ·     transport/answers.csv     ·     transport/spatial.csv"
+    )
+
+
 def exploration():
     views = summary("views_dev")
     scales = summary("scales_dev")
@@ -747,9 +850,9 @@ def exploration():
     assert views["chosen"] == "last35" and scales["chosen"] == "half"
     assert not views["improves_both"] and not scales["improves_both"] and not gate["qualifies"]
     head(
-        7,
+        8,
         "개발 단계의 개입",
-        "위치를 더 강조해도 정답은 늘지 않았다",
+        "세 가지 개입 모두 사전 기준을 넘지 못했다",
         [
             "세 변형은 모두 새 평가 결과를 보기 전에 검증 1,000문항에서 비교했다. 각각 사전에 정한 기준을",
             "통과하지 못해 별도 평가를 진행하지 않았다. 이 페이지의 모든 수치는 탐색 결과다.",
@@ -830,7 +933,7 @@ def resources():
     steps = read("run/training_summary.json")
     assert info["parameters_per_arm"] == 738817 and perf["questions"] == 64
     head(
-        8,
+        9,
         "비용과 재현",
         "한 번 더 실행하는 비용",
         [
@@ -853,7 +956,7 @@ def resources():
         )
     matrix(
         202,
-        ["모델", "블록 호출", "시각 GFLOP", "시각 시간 (ms)", "생성 시간 (ms)"],
+        ["모델", "블록 호출", "평균 GFLOP", "시각 시간 (ms)", "생성 시간 (ms)"],
         rows,
         [80, 81, 104, 123, 123],
         (1, 2, 3, 4),
@@ -863,7 +966,7 @@ def resources():
         333,
         [
             "시각 연산량은 입력별로 추정한 뒤 평균했다. 선형층, 합성곱, 주의 연산의 행렬곱과 LoRA를 포함한다.",
-            "정규화와 원소별 연산, 언어 모델은 제외했다. 시각 시간은 문항별 세 번의 측정에서 중앙값을 취했다.",
+            "정규화와 원소별 연산, 언어 모델은 제외했다. 시각 시간은 문항별 세 번 측정한 값의 중앙값을 썼다.",
             "두 보정 경로의 생성 시간 차이는 하드웨어 부하와 생성 길이에 따라 달라질 수 있다.",
         ],
         10.4,
@@ -907,7 +1010,7 @@ def resources():
     txt(L + 144, 769, "Stanford GQA 데이터", 9.1, TEAL, "KB", url=GQA)
     txt(L + 293, 769, "LoopLook 관련 연구", 9.1, TEAL, "KB", url="https://arxiv.org/html/2610.30824v1#S3.SS3")
     endnote(
-        "측정 원본   /   cost/timings.csv     ·     run/training_summary.json     ·     checks/portable_checks.json"
+        "측정 원본   /   cost/timings.csv     ·     run/training_summary.json     ·     checks/suite_checks.json"
     )
 
 
@@ -937,6 +1040,6 @@ if __name__ == "__main__":
         args.data,
         args.path,
         "질문을 반영한 비전 인코더 반복과 GQA 성능",
-        [overview, concept, development, replication, diagnosis, readout, exploration, resources],
+        [overview, concept, development, replication, diagnosis, readout, transport, exploration, resources],
         args.pages,
     )

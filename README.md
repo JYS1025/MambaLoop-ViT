@@ -37,7 +37,7 @@ The [feedback experiment](experiments/feedback/README.md) freezes the 100K K=1 P
 
 The [evaluation plan](experiments/feedback/protocol.md) compares the two heads at a common checkpoint selected using validation loss. The [mechanism checks](experiments/feedback/diagnostics.md) test whether the question and the spatial pattern of gates affect answers. A [separate readout](experiments/feedback/readout_plan.md) tests whether the merged visual tokens encode the locations of question-relevant entities. The [new data guide](results/feedback/README.md) separates these outcomes from the original 100K trials.
 
-On each of two sets of 8,000 questions, the primary Loop model answered two more questions correctly than Direct. Both image-level intervals include zero. A second initialization gave four fewer correct answers on the additional test-dev questions and two more on the independent validation images. Both times the one-pass Direct features were more informative for the linear foreground probe. See the [paired evidence](results/feedback/README.md).
+On each of two sets of 8,000 questions, the primary Loop model answered two more questions correctly than Direct. Both image-level intervals include zero. A second initialization gave four fewer correct answers on the additional test-dev questions and two more on the independent validation images. Both times the one-pass Direct features were more informative for the linear foreground probe. See the [paired evidence](results/feedback/README.md) and [nine-page report in Korean](results/feedback/feedback_ko.pdf).
 
 ## Candidate acceptance with Bi-Mamba
 
@@ -78,7 +78,7 @@ From the repository root, run the following with Python 3.11 or later. The check
 python3 scripts/verify_results.py
 ```
 
-To audit the [feedback experiment](results/feedback/) with NumPy, run `python3 -m experiments.feedback.verify --primary-only`. These numerical checks need no GPU or Mamba installation. The [candidate-gate preflight](results/bimamba/) covers kernels, gradients, parameter counts and frozen-model equivalence.
+To audit the [feedback experiment](results/feedback/) with NumPy, run `python3 -m experiments.feedback.verify`. These numerical checks need no GPU or Mamba installation. The [candidate-gate preflight](results/bimamba/) covers kernels, gradients, parameter counts and frozen-model equivalence.
 
 [The data guide](results/README.md) covers the 11 training traces, 48 evaluations, split identifiers, 10 paired comparisons and token-level gate arrays. The [verification script](scripts/verify_results.py) recomputes accuracy from correctness indicators. The original images, question and answer text, raw prediction strings, model weights, optimizer states and private session files stay outside the repository.
 

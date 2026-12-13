@@ -103,7 +103,7 @@ python -m experiments.feedback.evaluate --config "$c" --run "$r/run" --role inde
   --selection "$r/dev/summary.json" --output "$r/independent"
 ```
 
-The [released numerical results](../../results/feedback/README.md) include per-question indicators, losses and training traces. From the repository root, run `python -m experiments.feedback.verify --primary-only` with NumPy. It checks the summaries, selections, paired intervals, baseline rows, telemetry and optimizer traces. Regenerating predictions requires the data and CUDA runtime described above.
+The [released numerical results](../../results/feedback/README.md) include per-question indicators, losses and training traces. From the repository root, run `python -m experiments.feedback.verify` with NumPy. It checks the summaries, selections, paired intervals, baseline rows, telemetry and optimizer traces. Regenerating predictions requires the data and CUDA runtime described above.
 
 The post hoc question breakdown is optional. After both pairs have been evaluated, `python -m experiments.feedback.breakdown --independent-data artifacts/feedback/extra_images` exports semantic and structural group indicators along with per-seed and two-seed descriptive differences. The combined intervals resample images with both runs inside a draw. No groups enter training or selection.
 
@@ -192,7 +192,7 @@ The renderers read the published tables and run on CPU. They use NumPy, ReportLa
 
 ```bash
 python scripts/feedback/plots.py
-python scripts/feedback/report.py --pages 123567 --path preview.pdf
+python scripts/feedback/report.py
 ```
 
-Omit both options on the second command for the full PDF after the Entry and portable checks. The [release script](../../scripts/feedback/release.py) collects the numerical outputs of this specific experiment. It checks the original plans and rejects changes to published tables.
+For a preview of the spatial intervention, append `--pages 7 --path preview.pdf` to the second command. The [release script](../../scripts/feedback/release.py) collects the numerical outputs of this specific experiment. It checks the original plans and rejects changes to published tables.
