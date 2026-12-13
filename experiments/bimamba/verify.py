@@ -1,6 +1,7 @@
 """Reproduce the candidate-gating statistics and verify controls with only NumPy installed."""
 
 import argparse
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -27,6 +28,26 @@ def disjoint(a, b):
     for name in ("image_id", "question_id"):
         if {r[name] for r in a}.intersection(r[name] for r in b):
             raise ValueError("Shared " + name)
+
+
+def verify_recovery(log, recovery, cursor, batch):
+    """Check the original log prefix, independent reproduction and rolled-back updates."""
+    lines = log.read_bytes().splitlines(keepends=True)
+    start, remainder = divmod(cursor, batch)
+    end = start + recovery["recomputed_steps"]
+    require(
+        cursor == recovery["checkpoint_seen"] and not remainder and 0 < start <= end <= len(lines),
+        "Invalid recovery window",
+    )
+    require(
+        hashlib.sha256(b"".join(lines[:start])).hexdigest() == recovery["saved_prefix_log_sha256"],
+        "Original log prefix changed",
+    )
+    for key, segment in [("prefix", lines[:start]), ("recomputed", lines[start:end])]:
+        numerical = [
+            {k: v for k, v in json.loads(s).items() if k not in {"seconds", "peak_gib"}} for s in segment
+        ]
+        require(json_hash(numerical) == recovery[key + "_numerical_sha256"], "Recovery trajectory changed")
 
 
 def training(root, kind, meta, proposal, train_hash):
@@ -101,6 +122,8 @@ def training(root, kind, meta, proposal, train_hash):
     for p in sorted(file.glob("session_*.json")):
         audit = read(p)
         require(audit["unchanged"] and audit["start"] == stop < audit["seen"], "Missing run segment")
+        if "recovery" in audit:
+            verify_recovery(file / "updates.jsonl", audit["recovery"], audit["seen"], cfg["batch"])
         for name, v in proposal["base"].items():
             require(audit[name] == v, "Frozen adapter or runtime changed")
         replay = audit["replay"]

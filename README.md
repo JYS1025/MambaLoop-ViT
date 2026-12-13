@@ -72,7 +72,7 @@ For the trained K=2 checkpoint the gate mean was **0.1166** across 481,152 token
 
 [Vector PDF](results/bimamba/architecture.pdf) · [Editable PowerPoint](results/bimamba/architecture.pptx) · [Equations and implementation](experiments/bimamba/) · [Results](results/bimamba/)
 
-The [experiment](experiments/bimamba/README.md) controls for the extra traversal using a one-pass candidate and for spatial mixing using a patchwise MLP. The heads contain 1,269,274 and 1,269,138 trainable parameters respectively. The original Qwen3.5 K=1 checkpoint remains frozen.
+The [experiment](experiments/bimamba/README.md) controls for the extra traversal using a one-pass candidate and for spatial mixing using a patchwise MLP. The heads contain 1,269,274 and 1,269,138 trainable parameters respectively. The original Qwen3.5 K=1 checkpoint remains frozen. All four heads completed 24,000 additional questions. The [training curves](results/bimamba/training.pdf) show the paired loss differences, mean gates and accepted changes.
 
 ## Inspect the data without a GPU
 

@@ -1,0 +1,75 @@
+{
+  "base_adapter_sha256": "935cfa8838343474fcfad7bf54b8c3255792b4ec06996afa64c9633413a45067",
+  "base_sha256": "8d6831c1a342a2c3441cdf3dc5aba2855aad136190868f666d47450b74160250",
+  "precision": {
+    "decoder_storage": "NF4",
+    "decoder_compute": "BF16",
+    "vision": "FP32",
+    "tf32": false
+  },
+  "versions": {
+    "torch": "2.6.0+cu124",
+    "transformers": "5.22.1",
+    "peft": "0.21.0",
+    "bitsandbytes": "0.50.2"
+  },
+  "model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+  "start": 0,
+  "seen": 24000,
+  "memory": {
+    "peak_allocated_gib": 8.515416622161865,
+    "peak_reserved_gib": 10.943359375,
+    "current_free_gib": 3.138916015625,
+    "cuda_visible_total_gib": 19.9959716796875
+  },
+  "replay": {
+    "hits": 43653,
+    "misses": 4347,
+    "checks": 73,
+    "lengths": [
+      160,
+      161,
+      162,
+      163,
+      164,
+      165,
+      166,
+      167,
+      168,
+      169,
+      170,
+      171,
+      172,
+      173,
+      174,
+      175,
+      176,
+      177,
+      179,
+      180,
+      181
+    ],
+    "rematerialize": true
+  },
+  "final": {
+    "direct": {
+      "head_sha256": "20454bef53da180d1f15598495ef9e5104b9539d79e6218dfe1eb8bee0505aa8",
+      "common_sha256": "ad5a2f34488604cc4f80aac8ea2e6c4cd8fd3a0f89598a7b7b6bd44c9fc79270",
+      "proposal_sha256": "6e94c79c74861b6001ba894bed44e2b45efb4c6a0b1f69a90c423ddcd83cb5f5",
+      "parameters": 1269138,
+      "mixer_parameters": 234640,
+      "left_sha256": "1b19a0f7f71654846a3117c6773776e413040110aeba99ba9d1d50d14b3004b2",
+      "right_sha256": "e3b7cb4780ff5be543aca9e30ed2bae76fe251bd57fda9fcf6c7681ac8726055"
+    },
+    "loop": {
+      "head_sha256": "de6f2214befe40b4b8fa3e3c261f5548eecbf272c614f80d8ea457e0036ea12a",
+      "common_sha256": "067d2674b4b9f939e2f4d388175d2873e3b8861b0492419c4840b93be935539d",
+      "proposal_sha256": "6f6c1d326e4433cc2bdc9376a488edf365d0d900eabbefce169146540d39b461",
+      "parameters": 1269138,
+      "mixer_parameters": 234640,
+      "left_sha256": "c5fd6f0ed6138b179c5e77dba7fdeee4bafcc248917628d0d2e5248a9db4b208",
+      "right_sha256": "d06febc3e7ea7e77d759ca09cbb414241580449002c070c4c03de0aa1a067add"
+    }
+  },
+  "unchanged": true
+}

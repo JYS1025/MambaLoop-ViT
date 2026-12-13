@@ -1,0 +1,93 @@
+{
+  "base_adapter_sha256": "935cfa8838343474fcfad7bf54b8c3255792b4ec06996afa64c9633413a45067",
+  "base_sha256": "8d6831c1a342a2c3441cdf3dc5aba2855aad136190868f666d47450b74160250",
+  "precision": {
+    "decoder_storage": "NF4",
+    "decoder_compute": "BF16",
+    "vision": "FP32",
+    "tf32": false
+  },
+  "versions": {
+    "torch": "2.6.0+cu124",
+    "transformers": "5.22.1",
+    "peft": "0.21.0",
+    "bitsandbytes": "0.50.2"
+  },
+  "model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+  "start": 0,
+  "seen": 1200,
+  "memory": {
+    "peak_allocated_gib": 8.393648624420166,
+    "peak_reserved_gib": 10.697265625,
+    "current_free_gib": 3.099853515625,
+    "cuda_visible_total_gib": 19.9959716796875
+  },
+  "replay": {
+    "hits": 2111,
+    "misses": 289,
+    "checks": 40,
+    "lengths": [
+      160,
+      161,
+      162,
+      163,
+      164,
+      165,
+      166,
+      167,
+      168,
+      169,
+      170,
+      171,
+      172,
+      173,
+      175,
+      176,
+      177,
+      179,
+      180,
+      181
+    ],
+    "rematerialize": true
+  },
+  "final": {
+    "direct": {
+      "head_sha256": "56c294df102d475d62d04648e6ff619c9e7192bd4a08bceeaf37322f3ed5a3ab",
+      "common_sha256": "c1aea418e060cf4d3b59d2e8cf36e6f0b96f58ee7ee9a41b497e3fe8caafd27c",
+      "proposal_sha256": "466840c90d272cfd51bae8e28947c89c2619240c07c81c26b022487568f0580d",
+      "parameters": 1269274,
+      "mixer_parameters": 234776,
+      "left_sha256": "b26432f885ad5f305069b02a9beac04e041c0aa20874c5834072f94d7e16ee3d",
+      "right_sha256": "bc7ea6bcf6ec46b05de3f642f0bb629a1020922ebaf33f7a9066939d0d3e47cb"
+    },
+    "loop": {
+      "head_sha256": "c60a569f78cd7fc11df93d6cca9844073eefcf5d4928aaf58916843c8cf770d4",
+      "common_sha256": "59471639b16031cf3e7fc811aaa4d995a3a8b48aa30b5ef115a645dc272e9f51",
+      "proposal_sha256": "f1e8640e7ce9dc02c1e3a6b7aad1ad9479b0f7a061151ddb641425f7e5e2588d",
+      "parameters": 1269274,
+      "mixer_parameters": 234776,
+      "left_sha256": "a0b92f8827a981b519539ebf56e396097fc7165879429380ca960d0c83ed630f",
+      "right_sha256": "6ab1517ee7bd90e45f4cb627362c5a0f2d3152ee7331ec822f2931e16696b8c1"
+    }
+  },
+  "unchanged": true,
+  "recovery": {
+    "session_source": "independent deterministic rerun from zero to the original checkpoint",
+    "trace_source": "original prefix timings and memory, followed by the resumed training trace",
+    "reason": "SIGTERM after 164 completed updates, 14 after the checkpoint",
+    "checkpoint_seen": 1200,
+    "saved_prefix_log_sha256": "12eaa8381b660bb9c5b2f4b8fe494c4f6abea4324119e324199b38afcd250b9b",
+    "prefix_numerical_sha256": "8cdba4edfa80b81921b9b8be2a46050b87873e3b6b8ea469e369d8517b48b456",
+    "recomputed_steps": 14,
+    "recomputed_numerical_sha256": "147e0a807c041be84ccbe4eb6d02587927507bfaed26ea3bd6a2abb11bb866a5",
+    "hash_definition": "Sorted-key JSON with default Python spacing, array of rows excluding seconds and peak_gib. Steps 1-150 for prefix and 151-164 for overlap.",
+    "checkpoint_state_exact": [
+      "identity",
+      "seen",
+      "heads",
+      "optim",
+      "rng"
+    ],
+    "timing_note": "This session records memory and decoder counters from the independent rerun. Original prefix counters were lost on SIGTERM. Rerun steps are excluded from question totals."
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "base_adapter_sha256": "935cfa8838343474fcfad7bf54b8c3255792b4ec06996afa64c9633413a45067",
+  "base_sha256": "8d6831c1a342a2c3441cdf3dc5aba2855aad136190868f666d47450b74160250",
+  "precision": {
+    "decoder_storage": "NF4",
+    "decoder_compute": "BF16",
+    "vision": "FP32",
+    "tf32": false
+  },
+  "versions": {
+    "torch": "2.6.0+cu124",
+    "transformers": "5.22.1",
+    "peft": "0.21.0",
+    "bitsandbytes": "0.50.2"
+  },
+  "model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+  "start": 1200,
+  "seen": 24000,
+  "memory": {
+    "peak_allocated_gib": 8.448430061340332,
+    "peak_reserved_gib": 10.796875,
+    "current_free_gib": 2.9984130859375,
+    "cuda_visible_total_gib": 19.9959716796875
+  },
+  "replay": {
+    "hits": 40753,
+    "misses": 4847,
+    "checks": 69,
+    "lengths": [
+      160,
+      161,
+      162,
+      163,
+      164,
+      165,
+      166,
+      167,
+      168,
+      169,
+      170,
+      171,
+      172,
+      173,
+      174,
+      175,
+      176,
+      177,
+      179,
+      181
+    ],
+    "rematerialize": true
+  },
+  "final": {
+    "direct": {
+      "head_sha256": "06669fe4279aa446d02c92dcd218b4db941f95535ef4df86b7661bb4ea2332bc",
+      "common_sha256": "c9889918cf6a221b226fd5b3524f0057ed92e063322d10c1b1de5fe1c038b5a5",
+      "proposal_sha256": "0a5250779cbbb69ba4d71405e8a6e32fa3cd53b7e1468556e7a8c9568f3f7e37",
+      "parameters": 1269274,
+      "mixer_parameters": 234776,
+      "left_sha256": "c31b36375889415e9bada5bd3147474b9b736a875aa1411d8cd82317cdd9cd98",
+      "right_sha256": "281e78f403b909f29c0ccc285f4bbe1b3ace9ae375d6a8e36b26d320801af7c7"
+    },
+    "loop": {
+      "head_sha256": "1945fed86c926e282704104e1d0823bb26241456fb46a0d2d6bd0de741e4ddc2",
+      "common_sha256": "9512f47d732ab720d165458974df550676ff2f74653e68660a13b5d2e5d59b46",
+      "proposal_sha256": "372a95300eb163cd4b088410b43aabf3b732796ab5eb840509c00bf55b736e02",
+      "parameters": 1269274,
+      "mixer_parameters": 234776,
+      "left_sha256": "54b2684bea5c00979441c388df6ce89367cec3d0f7d708299c13850a787e90bb",
+      "right_sha256": "3bedf6b6d51adaaa7334114dc8a7bb64eafad3aed707443269041c5c1f2ca45e"
+    }
+  },
+  "unchanged": true
+}

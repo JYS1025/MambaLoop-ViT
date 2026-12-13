@@ -1,0 +1,87 @@
+{
+  "kind": "bimamba",
+  "config": {
+    "base_checkpoint": "artifacts/window_spectral/runs/staged_100k_seed42/k1/checkpoints/samples_0100000.pt",
+    "base_sha256": "8d6831c1a342a2c3441cdf3dc5aba2855aad136190868f666d47450b74160250",
+    "data": "artifacts/feedback/data",
+    "dev": "artifacts/gqa_100k/dev.jsonl",
+    "selection_sha256": "ac7dc0b33d48ce2171bf8afa5ca51caccaea6034f2a2004642bee7a143d8ba6c",
+    "start": 12,
+    "stop": 20,
+    "width": 128,
+    "heads": 4,
+    "max_relative": 0.2,
+    "grounding_weight": 0.05,
+    "seed": 42,
+    "batch": 8,
+    "examples": 32000,
+    "lr": 0.0002,
+    "weight_decay": 0.01,
+    "warmup": 100,
+    "min_lr_ratio": 0.1,
+    "max_grad_norm": 1.0,
+    "milestones": [
+      2000,
+      8000,
+      16000,
+      24000,
+      32000
+    ],
+    "save_every": 50
+  },
+  "stop": 24000,
+  "mamba": {
+    "d_model": 128,
+    "d_state": 64,
+    "d_conv": 4,
+    "expand": 2,
+    "headdim": 64,
+    "chunk_size": 128,
+    "use_mem_eff_path": false
+  },
+  "mlp_width": 456,
+  "head_sha256": "7098fde3eec47a8f017dab9f4ecb05f14fd2df911fbd899251a427dc4cdb8f70",
+  "common_sha256": "6e24731caa637f931c63dd3f74c1cd33a27c805e3daab2674dad3056f28303cd",
+  "proposal_sha256": "cc26ad1a0417cae7ba4c67ec5ce9b50641ee37e98be3eeb38df795bfaa2e13a4",
+  "parameters": 1269274,
+  "mixer_parameters": 234776,
+  "left_sha256": "0bc7e2afc13704fe1b51497aebfc524b3a219673e8398ff989a55f76791ed0df",
+  "right_sha256": "fb773dc66557e2128ee6ae6ad3ac6ceddb720ab39cd67eefc8d1ed1d589a87f2",
+  "runtime": {
+    "triton_f32_default": "ieee",
+    "mamba_deterministic": true,
+    "mamba_ssm": "2.3.2.post1",
+    "triton": "3.2.0",
+    "einops": "0.8.1"
+  },
+  "base": {
+    "base_adapter_sha256": "935cfa8838343474fcfad7bf54b8c3255792b4ec06996afa64c9633413a45067",
+    "base_sha256": "8d6831c1a342a2c3441cdf3dc5aba2855aad136190868f666d47450b74160250",
+    "precision": {
+      "decoder_storage": "NF4",
+      "decoder_compute": "BF16",
+      "vision": "FP32",
+      "tf32": false
+    },
+    "versions": {
+      "torch": "2.6.0+cu124",
+      "transformers": "5.22.1",
+      "peft": "0.21.0",
+      "bitsandbytes": "0.50.2"
+    },
+    "model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc"
+  },
+  "code": {
+    "model.py": "3355ed8e7411de9ecffb1bc6163cf81f5f32bc51774a62ffebcf7235175e8318",
+    "train.py": "c260cb7da33aec9f416973599ea269481637ce577bee8bd2e3e08ff2963ad404",
+    "feedback": {
+      "data.py": "a3566b4b90fb3ca78f13c7fd5397210407c064828a1a4f2acd0b2209fda4f220",
+      "encoder.py": "58736e9325635509da454b91a204d5d1adcfa4ea670067441cfd0c06fd983793",
+      "runtime.py": "381d787e0a83a5dd19d36e85a24c7a809558924226fc613383bd1db82929e9d8",
+      "train.py": "b6933c43cabbac373fec9b865aef0b7be631409cb2d94c437111959590362065",
+      "replay.py": "c9df388fe5f573d50a330b985d9b49e946c59705031654a4f23624fd2467cd47"
+    },
+    "protocol.md": "16de873598f48efdf33c67d8b42c5b193a686360922a9dc4d9f1b04ff0df7c7a"
+  },
+  "train_prefix_sha256": "73fa03ff3833bb882aedff424ca6bbbb4b23284b0f5096d8085cc213f293f54e"
+}
