@@ -1,0 +1,14 @@
+{
+  "examples": 32000,
+  "updates": 4000,
+  "update_seconds": 15409.794359456748,
+  "peak_reserved_gib": 10.935546875,
+  "warm_steps": [
+    26,
+    50
+  ],
+  "pilot_seconds": 10.951910558864475,
+  "current_seconds": 4.059225629344582,
+  "telemetry_records": 2830,
+  "device_peak_mib": 15704
+}

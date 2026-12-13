@@ -358,24 +358,6 @@ def check_audits(folder, dev, answers):
         require(set(record) == {"base", "direct", "loop"}, "Missing adapter check")
         for values in record.values():
             require(all(len(bytes.fromhex(values[k])) == 32 for k in ("features", "tokens")), "Bad hash")
-    suite = json.loads((checks / "suite_checks.json").read_text())
-    require(suite["selected"] == dev["selected"] and suite["verified"], "Unverified extra adapters")
-    require(suite["weights_sha256"] == recorded["weights_sha256"], "The shared adapter changed")
-    require(suite["records"].keys() == recorded["records"].keys(), "Different extra verification questions")
-    for key, row in suite["records"].items():
-        require(
-            set(row) == {"base", "direct", "loop", "entry", "direct43", "loop43"}, "Incomplete control export"
-        )
-        close(recorded["records"][key], row)
-        for item in row.values():
-            require(
-                all(len(bytes.fromhex(item[k])) == 32 for k in ("features", "tokens")), "Bad control hash"
-            )
-    control = json.loads((checks / "control_adapter.json").read_text())
-    repeated = json.loads((folder / "seed43/dev/summary.json").read_text())
-    onepass = json.loads((folder / "entry/dev/summary.json").read_text())
-    require(control["source"]["entry"] == onepass["entry_sha256"], "Wrong input control adapters")
-    require(control["source"]["seed43"] == repeated["head_sha256"][str(dev["selected"])], "Wrong seed")
     trajectory = json.loads((checks / "trajectory_400.json").read_text())
     require(trajectory["identical"] and trajectory["steps"] == 50, "Pilot model mismatch")
     require(
@@ -534,7 +516,30 @@ def check_entry(folder, cfg, ident, answers, test, extra):
     print("One-pass input control verified")
 
 
-def verify(folder):
+def check_suite(folder, dev):
+    checks = folder / "checks"
+    recorded = json.loads((checks / "portable_checks.json").read_text())
+    suite = json.loads((checks / "suite_checks.json").read_text())
+    require(suite["selected"] == dev["selected"] and suite["verified"], "Unverified extra adapters")
+    require(suite["weights_sha256"] == recorded["weights_sha256"], "The shared adapter changed")
+    require(suite["records"].keys() == recorded["records"].keys(), "Different extra verification questions")
+    for key, row in suite["records"].items():
+        require(
+            set(row) == {"base", "direct", "loop", "entry", "direct43", "loop43"}, "Incomplete control export"
+        )
+        close(recorded["records"][key], row)
+        for item in row.values():
+            require(
+                all(len(bytes.fromhex(item[k])) == 32 for k in ("features", "tokens")), "Bad control hash"
+            )
+    control = json.loads((checks / "control_adapter.json").read_text())
+    repeated = json.loads((folder / "seed43/dev/summary.json").read_text())
+    onepass = json.loads((folder / "entry/dev/summary.json").read_text())
+    require(control["source"]["entry"] == onepass["entry_sha256"], "Wrong input control adapters")
+    require(control["source"]["seed43"] == repeated["head_sha256"][str(dev["selected"])], "Wrong seed")
+
+
+def verify(folder, *, primary_only=False):
     base = Path(__file__).parent
     cfg = json.loads((base / "default.json").read_text())
     ident = training(folder / "run", cfg)
@@ -578,9 +583,11 @@ def verify(folder):
     check_repeat(folder, cfg, ident, dev["selected"], answers, test, extra)
     check_audits(folder, dev, answers)
     check_exit(folder, answers, test, spatial)
-    check_transport(folder, spatial)
     check_readout(folder, extra)
-    check_entry(folder, cfg, ident, answers, test, extra)
+    if not primary_only:
+        check_suite(folder, dev)
+        check_transport(folder, spatial)
+        check_entry(folder, cfg, ident, answers, test, extra)
     expected = compute(folder, tables(folder / "topics.csv"))
     exported = tables(folder / "by_type.csv")
     for x, y in zip(expected, exported, strict=True):
@@ -591,4 +598,10 @@ def verify(folder):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path, nargs="?", default=Path("results/feedback"))
-    verify(parser.parse_args().folder)
+    parser.add_argument(
+        "--primary-only",
+        action="store_true",
+        help="Verify the main pair, replication and probe without the additional Entry and held-sublayer runs",
+    )
+    args = parser.parse_args()
+    verify(args.folder, primary_only=args.primary_only)

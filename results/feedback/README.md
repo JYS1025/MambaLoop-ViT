@@ -1,0 +1,80 @@
+# One-pass and two-pass feedback in Qwen3.5-2B
+
+[Implementation and commands](../../experiments/feedback/README.md) · [Initial plan](../../experiments/feedback/protocol.md) · [Image replication](../../experiments/feedback/replication.md) · [Initialization check](../../experiments/feedback/robustness.md)
+
+**The new feedback loop preserved performance close to a strong one-pass model. These data do not establish an accuracy benefit from the second traversal.** The one-pass correction was cheaper, had lower answer NLL on both reserved sets and yielded better linear localization scores. The modest gain of Loop over the frozen model in development includes extra training, question conditioning, added parameters and spatial supervision.
+
+## What changed
+
+The [old attention-only 100K comparison](../README.md) showed a 2.05 percentage point deficit for K=3 on 2,000 test-dev questions. The original K=1 and K=3 checkpoints each trained their own adapters. Under the later all-vision PiSSA configuration, naive K=2 reached 68.3% on development versus 69.3% for K=1. The earlier [GRU measurements](../gate_k2/) indicated very little spatial variation in the learned gates.
+
+This experiment freezes that 100K K=1 PiSSA model. The question-conditioned residual head has 738,817 parameters in each trainable condition. X enters the eight shared blocks 12–19 and H is their output. The unmodified **Base** passes H on. **Direct** adds a small correction to H and **Loop** adds the correction to X before running the same blocks again. Each correction is bounded by 20% of the norm of its input patch. Direction weights and biases start at zero. Both models match the frozen reference before training. The gated heads have identical initialization within each pair. Reverting to Base needs no retraining.
+
+The first pair used 32,000 additional GQA training questions on images from the project's training split. Each update accumulated eight questions in the same order. All vision weights and calculations stay FP32 with TF32 off. The frozen language model uses NF4 weights and BF16 compute. The loss includes answer-token cross-entropy and a 0.05-weighted patch localization loss, available for 28,880 of the 32,000 questions. The annotations reference objects in the question or answer. At inference the model only sees the image and question. The input audit compares the pixels, masks and tokens against the single-image inference function.
+
+Selection minimized the two arms' mean development NLL at a **common** step among 2K, 8K, 16K, 24K and 32K. The minimum occurred at 24K. Neither held-out set entered selection. A second pair used seed 43 for the head initialization and stopped at the fixed 24K step with the original schedule. Both pairs share the same pretrained and SFT weights, data and order.
+
+![Development loss, training loss and gate behavior](training.png)
+
+## Exact match
+
+![Loop compared with the paired baselines](effects.png)
+
+The scoring rule is greedy answer text with outer whitespace stripped, compared exactly with the GQA short answer. Each question has equal weight. NLL averages the answer token losses per question, then averages across questions. The terminator contributes to the loss. These scores are for project subsets of [GQA](https://cs.stanford.edu/people/dorarad/gqa/download.html).
+
+| Split | Head seed | Base | Direct | Loop | Loop − Direct, pp | Paired 95% interval |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Development, 1K | 42 | 69.30% | 70.30% | 70.20% | −0.100 | [−0.906, +0.704] |
+| Development, 1K | 43 | 69.30% | 70.10% | 69.50% | −0.600 | [−1.377, +0.100] |
+| Additional test-dev, 8K | 42 | 60.9875% | 61.0250% | 61.0500% | +0.025 | [−0.341, +0.398] |
+| Additional test-dev, 8K | 43 | 60.9875% | 61.1500% | 61.1000% | −0.050 | [−0.375, +0.289] |
+| Additional validation images, 8K | 42 | 71.8375% | 71.9125% | 71.9375% | +0.025 | [−0.275, +0.313] |
+| Additional validation images, 8K | 43 | 71.8375% | 71.8250% | 71.8500% | +0.025 | [−0.250, +0.288] |
+
+Test-dev uses 8,000 additional questions on the 386 images used by the historical 2K evaluation. Both IDs and normalized question/image pairs from the old set are excluded. The validation replication uses **one question per image** on 8,000 previously unused images. It excludes training, prior validation and test-dev images and their exact byte duplicates. These two samples estimate different quantities. We do not pool them.
+
+The registered primary contrasts on additional test-dev are Loop minus Base and Loop minus Direct. For seed 42 their differences are +0.0625 and +0.0250 points. The paired 97.5% intervals are [−0.312, +0.435] and [−0.403, +0.450]. On the replication images the corresponding estimates are +0.100 and +0.025 points, with intervals [−0.238, +0.413] and [−0.313, +0.350]. Each interval uses 5,000 percentile bootstrap draws of **whole images**, keeping related questions and models paired. They describe evaluation sampling for the fixed checkpoints. The extra initialization covers only part of training variability.
+
+| Split | Seed | Gains / losses vs Direct | Base NLL | Direct NLL | Loop NLL | Loop − Direct NLL |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Test-dev | 42 | 106 / 104 | 0.615552 | 0.611056 | 0.615579 | +0.004523 |
+| Test-dev | 43 | 86 / 90 | 0.615552 | 0.610714 | 0.614828 | +0.004114 |
+| New images | 42 | 75 / 73 | 0.418376 | 0.416142 | 0.417240 | +0.001098 |
+| New images | 43 | 62 / 60 | 0.418376 | 0.416783 | 0.417294 | +0.000511 |
+
+On new images, Loop won with both initializations on 23 questions and Direct won with both on 26. On 148 questions a difference in correctness appeared only once. Another 12 reversed direction. The [breakdown](by_type.csv) keeps both seeds inside each image draw. Subgroups are descriptive and were examined after observing the aggregate results. See the [primary](heldout/summary.json), [replication](independent/summary.json), [second initialization](seed43/heldout/summary.json) and [second replication](seed43/independent/summary.json) records for unrounded statistics.
+
+## Where the correction went
+
+A strong gate signal need not mean a stronger visual output. On development images the mean foreground-minus-background gate value was +0.268 for Loop and +0.290 for Direct. The relative change of the merged visual features differed by just 0.97 percentage points between foreground and background for Loop, versus 2.40 for Direct. The mean norm of the merged change relative to Base was about 8.7% for Loop and 10.0% for Direct. Most components still differed after the BF16 interface. The intervention checks are in [diagnostics](diagnostics/summary.json).
+
+![Patch gates, input corrections and changes at the visual output](spatial.png)
+
+### Reading out location without the language model
+
+Fit one linear foreground readout per method on frozen FP32 merged tokens, using the [same held-back training subset](../../experiments/feedback/readout_plan.md), identical regularization and no coordinate features. Of 2,000 distinct selected training images outside the 24K head fit, 1,926 had usable masks. Of 8,000 additional validation images, 6,821 had eligible masks. The score is the mean within-image probability of ranking foreground above background with fractional coverage weights and half credit for ties.
+
+| Head seed | Base AUC | Direct AUC | Loop AUC | Loop − Direct | Paired 95% interval |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 42 | 0.727026 | 0.731823 | 0.727248 | −0.004575 | [−0.005226, −0.003941] |
+| 43 | 0.727026 | 0.731551 | 0.727757 | −0.003794 | [−0.004405, −0.003187] |
+
+The extra traversal retained little of Direct's increase in linearly readable location information. This is compatible with a spatial correction being spread or transformed by the repeated layers. The paired result does not isolate which transformer operations caused the change. These [probe scores](readout/summary.json) use additional supervision and question-conditioned features. They cannot establish improved general image recognition.
+
+### Development-only interventions
+
+The [spatial resampling experiment](views_dev/summary.json) achieved 70.2% and the [two-scale version](scales_dev/summary.json) achieved 70.5%. [Reallocating the correction after the repeated blocks](exit_dev/summary.json) produced 69.7% despite stronger foreground contrast. None cleared its specified criteria. We stopped those variants at development. The [candidate-gate study](../../experiments/bimamba/) separately learns acceptance after the candidate using a new assessment split.
+
+## Cost and reproducibility
+
+| Model | Block visits | Median image encode | Estimated visual GFLOP | Median native generation |
+| --- | ---: | ---: | ---: | ---: |
+| Base | 24 | 46.40 ms | 352.10 | 342.40 ms |
+| Direct | 24 | 47.73 ms | 352.57 | 336.42 ms |
+| Loop | 32 | 62.97 ms | 467.21 | 349.19 ms |
+
+[Timing](cost/summary.json) covers 64 development questions after warm-up on one 20 GiB A100 partition. Each call encodes the image afresh with cached geometry. Vision times use the median of three runs per question. Native greedy generation includes a fresh vision pass and excludes image decoding and tokenization. Its runtime varies with answer length. FLOP counts omit elementwise work, normalization and language operations.
+
+The primary pair took about 4.3 hours of logged updates, with a sampled device peak of 15.34 GiB. The [numerical controls](checks/) include the original Qwen comparison, decoder graph checks and an optimizer resume test. During seed 43 a server interruption required restarting from the 12K checkpoint and replaying 48 logged steps. Losses, reported gradient norms and other numerical fields matched exactly, excluding timing and memory. The training budget counts each question once. Pre-interruption decoder replay counters were lost. See the [recovery data](seed43/run/interruption.json).
+
+From the project root, run `python -m experiments.feedback.verify --primary-only` with NumPy. This recomputes tables, selection, consistency, costs and intervals from recorded numerical traces. The [runbook](../../experiments/feedback/README.md) covers training, data preparation and portable inference. The released files contain no source images, raw questions, reference answers or generated strings. GPU predictions require the separate data, model and adapters.

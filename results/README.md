@@ -1,5 +1,7 @@
 # GQA experiment data
 
+For the continuation experiments and assessments on additional questions and images, see the [feedback results](feedback/README.md) and [candidate-gate results](bimamba/README.md). The counts, files and checksums on this page describe the original series.
+
 The CSVs contain 81,250 optimizer updates across 11 completed runs. Four frozen references bring the total to 15 configurations. All runs use Qwen3.5-2B and seed 42. The evaluation files cover 48 checkpoint/split combinations. Incomplete pilots, debug steps and replays before checkpoint recovery are excluded.
 
 [All evaluation milestones](evaluations.csv) · [Run measurements](runs.csv) · [Paired differences](paired.csv) · [Question types](by_type.csv) · [Training logs](training/)

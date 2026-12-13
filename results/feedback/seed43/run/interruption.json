@@ -1,0 +1,12 @@
+{
+  "event": "server_restart",
+  "start": 0,
+  "seen": 12000,
+  "steps": 1500,
+  "logged_before_restart": 1548,
+  "rolled_back_questions": 384,
+  "checkpoint_sha256": "eabe38f867bd4bef6b1d47407f7e59458ed47f23831c27e6844252b8aba5f61a",
+  "prefix_sha256": "1e1f5aa8786b62dc20b5d1cbb941ac1ce422a55eeddb6f5527d0e045a19830b9",
+  "identity_verified_at_restart": true,
+  "replay_statistics_available": false
+}

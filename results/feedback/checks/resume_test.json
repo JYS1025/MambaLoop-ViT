@@ -1,0 +1,60 @@
+{
+  "identical": true,
+  "steps": 2,
+  "fields": [
+    "identity",
+    "heads",
+    "seen",
+    "optim",
+    "rng"
+  ],
+  "comparison": "eager continuous vs replay enabled with restart at 8 questions",
+  "logs": [
+    {
+      "step": 1,
+      "seen": 8,
+      "lr": 2e-06,
+      "direct": {
+        "nll": 0.09562007337808609,
+        "grounding": 0.6065037846565247,
+        "gate": 0.5,
+        "gate_std": 0.0,
+        "delta_rms": 0.0,
+        "mean_peak_delta": 0.0,
+        "grad": 0.0998120903968811
+      },
+      "loop": {
+        "nll": 0.09562007337808609,
+        "grounding": 0.6065037846565247,
+        "gate": 0.5,
+        "gate_std": 0.0,
+        "delta_rms": 0.0,
+        "mean_peak_delta": 0.0,
+        "grad": 0.16020923852920532
+      }
+    },
+    {
+      "step": 2,
+      "seen": 16,
+      "lr": 4e-06,
+      "direct": {
+        "nll": 0.15202361345291138,
+        "grounding": 0.5198589563369751,
+        "gate": 0.5,
+        "gate_std": 6.8942445068387315e-06,
+        "delta_rms": 4.119497589272214e-06,
+        "mean_peak_delta": 8.623173926025629e-06,
+        "grad": 0.10205022245645523
+      },
+      "loop": {
+        "nll": 0.1555802971124649,
+        "grounding": 0.5198589563369751,
+        "gate": 0.5,
+        "gate_std": 6.8942445068387315e-06,
+        "delta_rms": 4.0313470890396275e-06,
+        "mean_peak_delta": 9.953010703611653e-06,
+        "grad": 0.138326957821846
+      }
+    }
+  ]
+}

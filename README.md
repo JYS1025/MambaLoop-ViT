@@ -2,11 +2,11 @@
 
 Does repeating pretrained vision blocks help a vision-language model answer questions about an image? This repository studies shared-weight recurrence in [Qwen3.5-2B](https://huggingface.co/Qwen/Qwen3.5-2B) on [GQA](https://cs.stanford.edu/people/dorarad/gqa/download.html).
 
-The implementation covers ordinary vision LoRA fine-tuning, ungated repetition, fixed and learned scalar gates, token-wise LSTM gates, and token-wise GRU gates. The [original Bi-Mamba proposal](docs/mamba_gated_looped_vision.pdf) uses a different backbone. Spatial Mamba gating remains a research proposal. All scores below come from the implemented controls.
+The implementation covers ordinary vision LoRA fine-tuning, ungated repetition, scalar, LSTM and GRU gates, [question-conditioned visual feedback](experiments/feedback/) and [bidirectional Mamba-2 acceptance](experiments/bimamba/). The [original proposal](docs/mamba_gated_looped_vision.pdf) describes Qwen2.5-VL. The Qwen3.5 implementation below preserves the first pass and uses the question to propose a correction.
 
 [Experiment data](results/) · [Training configurations](experiments/gru_gating/configs/) · [GRU implementation](experiments/gru_gating/gate.py) · [Earlier controls](docs/controls.md) · [LaTeX source](docs/mamba_gated_looped_vision.tex)
 
-## Proposed architecture
+## Original architecture proposal
 
 ![Qwen2.5-VL-3B runs blocks 16–19 once without gating. Each additional pass proposes a residual update. Independent forward and backward Mamba-2 scans produce one scalar per patch to scale that update.](docs/figures/bimamba.png)
 
@@ -29,7 +29,21 @@ All rows use the 100K checkpoint, seed 42, the same sample order, and the same P
 
 ![Development exact match and answer NLL from 5K to 100K training examples](results/development.png)
 
-The development set contains 930 distinct images. Accuracy is the fraction of questions whose greedy answer matches the reference exactly after stripping generated whitespace. [Paired comparisons](results/paired.csv) resample images 2,000 times and measure uncertainty conditional on these checkpoints. There is only one training seed. The PiSSA/GRU series has no test-dev evaluation. Earlier attention-only runs use a different adapter scope, initialization and loop window. Their [results](results/README.md) are reported separately.
+The development set contains 930 distinct images. Accuracy is the fraction of questions whose greedy answer matches the reference exactly after stripping generated whitespace. [Paired comparisons](results/paired.csv) resample images 2,000 times and measure uncertainty conditional on these checkpoints. There is only one training seed. The original PiSSA/GRU comparison used only the development split. The feedback experiment below also evaluates the PiSSA K=1 reference on additional questions. Earlier attention-only runs use a different adapter scope, initialization and loop window. Their [results](results/README.md) are reported separately.
+
+## Preserving the first pass
+
+The [feedback experiment](experiments/feedback/README.md) freezes the 100K K=1 PiSSA model. A small head reads the question and the input and output of blocks 12–19. It proposes a bounded correction for each patch. At initialization the correction is exactly zero. **Direct** applies it to the first output. **Loop** feeds it back to the original input and executes the same eight blocks again. Both heads have 738,817 trainable parameters and see the same additional training examples and localization targets.
+
+The [evaluation plan](experiments/feedback/protocol.md) compares the two heads at a common checkpoint selected using validation loss. The [mechanism checks](experiments/feedback/diagnostics.md) test whether the question and the spatial pattern of gates affect answers. A [separate readout](experiments/feedback/readout_plan.md) tests whether the merged visual tokens encode the locations of question-relevant entities. The [new data guide](results/feedback/README.md) separates these outcomes from the original 100K trials.
+
+On each of two sets of 8,000 questions, the primary Loop model answered two more questions correctly than Direct. Both image-level intervals include zero. A second initialization gave four fewer correct answers on the additional test-dev questions and two more on the independent validation images. Both times the one-pass Direct features were more informative for the linear foreground probe. See the [paired evidence](results/feedback/README.md).
+
+## Candidate acceptance with Bi-Mamba
+
+[![A first pass yields H. A question-conditioned correction either updates H directly or edits the original window input for another pass. A bidirectional Mamba-2 scan gates the resulting difference.](results/bimamba/architecture.png)](results/bimamba/architecture.pdf)
+
+The [new gate](experiments/bimamba/model.py) scores the realized change at the **output** of the repeated blocks. Two independent Mamba-2 scans run in restored raster order. The [experiment](experiments/bimamba/README.md) controls for the extra traversal using a one-pass candidate and for spatial mixing using a patchwise MLP. The heads contain 1,269,274 and 1,269,138 trainable parameters respectively. The original Qwen3.5 K=1 checkpoint remains frozen.
 
 ## What the GRU learns
 
@@ -63,6 +77,8 @@ From the repository root, run the following with Python 3.11 or later. The check
 ```bash
 python3 scripts/verify_results.py
 ```
+
+To audit the [feedback experiment](results/feedback/) with NumPy, run `python3 -m experiments.feedback.verify --primary-only`. These numerical checks need no GPU or Mamba installation. The [candidate-gate preflight](results/bimamba/) covers kernels, gradients, parameter counts and frozen-model equivalence.
 
 [The data guide](results/README.md) covers the 11 training traces, 48 evaluations, split identifiers, 10 paired comparisons and token-level gate arrays. The [verification script](scripts/verify_results.py) recomputes accuracy from correctness indicators. The original images, question and answer text, raw prediction strings, model weights, optimizer states and private session files stay outside the repository.
 

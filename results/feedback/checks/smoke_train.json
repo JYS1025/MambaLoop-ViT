@@ -1,0 +1,42 @@
+{
+  "step": 2000,
+  "training_examples": 4,
+  "view_audit": {
+    "vision_grid_checks": 2,
+    "vision_seconds": 1.5504521410912275,
+    "loss_shapes": 3,
+    "loss_checks": 6,
+    "loss_seconds": 4.343495413661003,
+    "greedy_seconds": 8.078302847221494,
+    "prompt_lengths": 3,
+    "greedy_checks": 6,
+    "prefix_fallbacks": 0
+  },
+  "interventions": {
+    "loss_shapes": 3,
+    "loss_checks": 11,
+    "loss_seconds": 4.991098057478666
+  },
+  "vision_gflop_1": {
+    "base": 340.474724352,
+    "direct": 340.92923904,
+    "loop": 451.778402304
+  },
+  "prompt_only_check": true,
+  "base_adapter_sha256": "935cfa8838343474fcfad7bf54b8c3255792b4ec06996afa64c9633413a45067",
+  "base_sha256": "8d6831c1a342a2c3441cdf3dc5aba2855aad136190868f666d47450b74160250",
+  "precision": {
+    "decoder_storage": "NF4",
+    "decoder_compute": "BF16",
+    "vision": "FP32",
+    "tf32": false
+  },
+  "versions": {
+    "torch": "2.6.0+cu124",
+    "transformers": "5.22.1",
+    "peft": "0.21.0",
+    "bitsandbytes": "0.50.2"
+  },
+  "model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+  "unchanged": true
+}

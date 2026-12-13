@@ -1,0 +1,12 @@
+{
+  "verified_prompts_and_pixels": 1000,
+  "grids": 27,
+  "identical": true,
+  "passed_tensors": [
+    "input_ids",
+    "attention_mask",
+    "mm_token_type_ids",
+    "pixel_values",
+    "image_grid_thw"
+  ]
+}

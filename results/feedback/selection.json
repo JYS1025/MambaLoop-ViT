@@ -1,0 +1,33 @@
+{
+  "train_scenes_sha256": "59f6a3f6ac5227bac6cc615508e542dd546e309c7dbbdb666de05e42d7c51989",
+  "missing_or_size_mismatch_images": 4,
+  "annotated_questions": 29816,
+  "original_and_continuation": {
+    "train": {
+      "questions": 132000,
+      "images": 46391
+    },
+    "dev": {
+      "questions": 1000,
+      "images": 930
+    },
+    "final": {
+      "questions": 10000,
+      "images": 386
+    }
+  },
+  "split_note": "No new question IDs or normalized (image, question) pairs repeat prior examples. Images recur within each split only.",
+  "final": {
+    "file_sha256": "9776b05ecffb360706d9b3ebda16be83ebe32bb25cfca156498b472776cb0b46",
+    "questions": 8000,
+    "images": 386,
+    "order_sha256": "e7a2887ac6d17bef682fc4140205bf064601a978b82ade6b61faa61b5c489c6d"
+  },
+  "train": {
+    "file_sha256": "c48d787b2b02539c7cf15869443d5b530652ae165f5066a5c711a3a8489dce5f",
+    "questions": 32000,
+    "images": 21054,
+    "order_sha256": "a745ca97e46cc7e63185e4f095d032fb3ea68ce573a361c52ce7e4ae24eb305c"
+  },
+  "dev_sha256": "369dcc4a37990e9efbafab87c61d30c04645aa8ec5718592d598ee321847cddb"
+}

@@ -1,0 +1,161 @@
+{
+  "selected": 24000,
+  "plan_sha256": "ed7963cd9e97d963fdee7490d7b90faad3f7f5ff815c758d27f826ab71fb3e2e",
+  "main_dev_sha256": "a0e7c0f3f59c5e53ef329181180102e9ff59ba33b4b802f29f257f209d65e41e",
+  "config_sha256": "00d60d73739607ae1871be9e0e69577f593515abd3f32254aff1ca76a4fbdf18",
+  "head_sha256": "1d12dc8904a396730182e9d408ab034c0b132a80635ea1de1ca49b137de4eb54",
+  "role": "dev",
+  "screen": {
+    "direct": 0.4667748901304294,
+    "mix35": 0.46656013971194626,
+    "last35": 0.4603432149438813,
+    "mix60": 0.4752747386237461,
+    "last60": 0.47182086162849735
+  },
+  "screen_audit": {
+    "vision_grid_checks": 27,
+    "vision_seconds": 212.2527082990855,
+    "loss_shapes": 48,
+    "loss_checks": 72,
+    "loss_seconds": 162.34951682016253
+  },
+  "questions": 1000,
+  "images": 930,
+  "by_model": {
+    "direct": {
+      "correct": 703,
+      "accuracy_pct": 70.3,
+      "nll": 0.4667748901304294
+    },
+    "guided": {
+      "correct": 702,
+      "accuracy_pct": 70.19999999999999,
+      "nll": 0.4603432149438813
+    },
+    "other": {
+      "correct": 691,
+      "accuracy_pct": 69.1,
+      "nll": 0.4702286612941825
+    },
+    "center": {
+      "correct": 681,
+      "accuracy_pct": 68.10000000000001,
+      "nll": 0.47836180971340947
+    }
+  },
+  "guided_minus": {
+    "direct": {
+      "accuracy_pp": {
+        "estimate": -0.1,
+        "ci95": [
+          -1.7137096774193548,
+          1.5213754761786957
+        ],
+        "ci97_5": [
+          -1.9270285282273618,
+          1.7937447617307436
+        ]
+      },
+      "nll": {
+        "estimate": -0.006431675186548091,
+        "ci95": [
+          -0.02129000983941271,
+          0.008073409080995127
+        ],
+        "ci97_5": [
+          -0.02350303869284383,
+          0.01043728127625005
+        ]
+      },
+      "gains": 35,
+      "losses": 36
+    },
+    "other": {
+      "accuracy_pp": {
+        "estimate": 1.1,
+        "ci95": [
+          -0.410214085634253,
+          2.6813647749336713
+        ],
+        "ci97_5": [
+          -0.7035175879396985,
+          2.8500725163161684
+        ]
+      },
+      "nll": {
+        "estimate": -0.009885446350301209,
+        "ci95": [
+          -0.023811500078679812,
+          0.003760163158855676
+        ],
+        "ci97_5": [
+          -0.025419213211859106,
+          0.005794115916130226
+        ]
+      },
+      "gains": 39,
+      "losses": 28
+    },
+    "center": {
+      "accuracy_pp": {
+        "estimate": 2.1,
+        "ci95": [
+          0.3996003996003996,
+          3.8383838383838382
+        ],
+        "ci97_5": [
+          0.20069999154088772,
+          4.087842740813193
+        ]
+      },
+      "nll": {
+        "estimate": -0.018018594769528135,
+        "ci95": [
+          -0.03397755512056025,
+          -0.00293688123647173
+        ],
+        "ci97_5": [
+          -0.03554280214583658,
+          -0.0007802018502102868
+        ]
+      },
+      "gains": 49,
+      "losses": 28
+    }
+  },
+  "improves_both": false,
+  "chosen": "last35",
+  "audit": {
+    "base_adapter_sha256": "935cfa8838343474fcfad7bf54b8c3255792b4ec06996afa64c9633413a45067",
+    "base_sha256": "8d6831c1a342a2c3441cdf3dc5aba2855aad136190868f666d47450b74160250",
+    "precision": {
+      "decoder_storage": "NF4",
+      "decoder_compute": "BF16",
+      "vision": "FP32",
+      "tf32": false
+    },
+    "versions": {
+      "torch": "2.6.0+cu124",
+      "transformers": "5.22.1",
+      "peft": "0.21.0",
+      "bitsandbytes": "0.50.2"
+    },
+    "model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+    "vision_grid_checks": 27,
+    "vision_seconds": 254.45956845022738,
+    "loss_shapes": 48,
+    "loss_checks": 67,
+    "loss_seconds": 137.47679595276713,
+    "greedy_seconds": 333.56488600187004,
+    "prompt_lengths": 49,
+    "greedy_checks": 87,
+    "prefix_fallbacks": 0,
+    "memory": {
+      "peak_allocated_gib": 3.0560455322265625,
+      "peak_reserved_gib": 3.1796875,
+      "current_free_gib": 14.61749267578125,
+      "cuda_visible_total_gib": 19.9959716796875
+    },
+    "unchanged": true
+  }
+}

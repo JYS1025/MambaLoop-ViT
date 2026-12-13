@@ -1,0 +1,12 @@
+{
+  "protocol.md": "1cc845d0b53fc145350a48a5e63be0964719990b87d5196161bfabe0525b69c7",
+  "diagnostics.md": "b9e0c39778d0d8f1d7179289d7730ee7dd191a0b2e9aa461586bf84a6010b057",
+  "replication.md": "fe92d9d8e12e299b79c7eadaf133e6c39ef284e1205408b9048f8ea6f37e3dcc",
+  "spatial_plan.md": "ed7963cd9e97d963fdee7490d7b90faad3f7f5ff815c758d27f826ab71fb3e2e",
+  "scale_plan.md": "f6ad7b151fa87e06b091948d8ff30d44658376ed73e1cabefb42e81ccea46db0",
+  "robustness.md": "749a215289432bc746d4bbbc707b5fabbeb41070c38947453c7daff0c0c2f173",
+  "readout_plan.md": "9b937807894f21dd02c71152b1cc758990a17f207a9603cc85b07c0cd12d39eb",
+  "exit_plan.md": "396f965d9ca6b03b0076a4e3a7cec6278cb61039b0e5d51246984a4768fae324",
+  "entry_plan.md": "4cdb91a0bffd7aa8a26140aa3e7c227a73232c0a9aac7df6b0844a2081aba78f",
+  "transport_plan.md": "ad2c0821779481beaddd467067e210ce99e976d768494d6b21fd7ebf5f48775c"
+}

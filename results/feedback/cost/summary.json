@@ -1,0 +1,103 @@
+{
+  "models": {
+    "base": {
+      "vision_ms": {
+        "mean": 52.04590322682634,
+        "median": 46.40182014554739,
+        "p90": 67.09888353943825
+      },
+      "generation_ms": {
+        "mean": 381.66309156804346,
+        "median": 342.40064956247807,
+        "p90": 484.6937345340848
+      },
+      "vision_gflop": {
+        "mean": 346.40749363199996,
+        "median": 352.10133504,
+        "p90": 352.10133504
+      },
+      "answer_tokens": {
+        "mean": 4.078125,
+        "median": 4.0,
+        "p90": 4.0
+      }
+    },
+    "direct": {
+      "vision_ms": {
+        "mean": 51.6587182355579,
+        "median": 47.72615525871515,
+        "p90": 69.0870763733983
+      },
+      "generation_ms": {
+        "mean": 358.686697029043,
+        "median": 336.4244634285569,
+        "p90": 455.2290044724942
+      },
+      "vision_gflop": {
+        "mean": 346.869261264,
+        "median": 352.566239232,
+        "p90": 352.575227904
+      },
+      "answer_tokens": {
+        "mean": 4.078125,
+        "median": 4.0,
+        "p90": 4.0
+      }
+    },
+    "loop": {
+      "vision_ms": {
+        "mean": 70.32200283720158,
+        "median": 62.965670600533485,
+        "p90": 90.99235665053129
+      },
+      "generation_ms": {
+        "mean": 401.19653826695867,
+        "median": 349.1869894787669,
+        "p90": 542.0090679079294
+      },
+      "vision_gflop": {
+        "mean": 459.653743568,
+        "median": 467.20705331199997,
+        "p90": 467.216041984
+      },
+      "answer_tokens": {
+        "mean": 4.078125,
+        "median": 4.0,
+        "p90": 4.0
+      }
+    }
+  },
+  "selected": 24000,
+  "heads": {
+    "24000": "1d12dc8904a396730182e9d408ab034c0b132a80635ea1de1ca49b137de4eb54"
+  },
+  "questions": 64,
+  "audit": {
+    "base_adapter_sha256": "935cfa8838343474fcfad7bf54b8c3255792b4ec06996afa64c9633413a45067",
+    "base_sha256": "8d6831c1a342a2c3441cdf3dc5aba2855aad136190868f666d47450b74160250",
+    "precision": {
+      "decoder_storage": "NF4",
+      "decoder_compute": "BF16",
+      "vision": "FP32",
+      "tf32": false
+    },
+    "versions": {
+      "torch": "2.6.0+cu124",
+      "transformers": "5.22.1",
+      "peft": "0.21.0",
+      "bitsandbytes": "0.50.2"
+    },
+    "model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+    "device": "GRID A100D-20C",
+    "memory": {
+      "peak_allocated_gib": 2.995161533355713,
+      "peak_reserved_gib": 3.177734375,
+      "current_free_gib": 14.7777099609375,
+      "cuda_visible_total_gib": 19.9959716796875
+    },
+    "unchanged": true
+  },
+  "warmup": 4,
+  "vision_repetitions": 3,
+  "notes": "Median of synchronized vision runs per question with cached geometry. Generation includes a fresh vision pass, uses native greedy decoding, and excludes preprocessing. GFLOP includes active dense layers, convolution, attention products and LoRA. Excludes elementwise operations, normalization and the decoder."
+}

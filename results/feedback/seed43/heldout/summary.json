@@ -1,0 +1,168 @@
+{
+  "role": "final",
+  "limited": false,
+  "config_hash": "30078341b2fdb152f3bfddb7d6e861a1344992104659a850faaea9d5f8914c92",
+  "questions": 8000,
+  "losses": {
+    "24000": {
+      "base": 0.6155518999819181,
+      "direct": 0.610714280328789,
+      "loop": 0.6148281585318364
+    }
+  },
+  "selected": 24000,
+  "head_sha256": {
+    "24000": "c187ebb343aeee71d4842ab2c60551dcef8c3d6608510f4ec80f490eb5bae078"
+  },
+  "plain": false,
+  "compute_blocks": {
+    "base": 24,
+    "direct": 24,
+    "loop": 32
+  },
+  "dev_summary_sha256": "f3d0d0ebdbe4f8dbbdf362e039597e2d0fb888ab71c8a0514d7fecb16dd23651",
+  "images": 386,
+  "by_model": {
+    "base": {
+      "correct": 4879,
+      "accuracy_pct": 60.9875,
+      "nll": 0.6155518999819181,
+      "cap_hits": 0
+    },
+    "direct": {
+      "correct": 4892,
+      "accuracy_pct": 61.150000000000006,
+      "nll": 0.610714280328789,
+      "gate": 0.4207224058862776,
+      "gate_std": 0.23984515769127757,
+      "rms_correction": 0.03464831424539443,
+      "cap_hits": 0
+    },
+    "loop": {
+      "correct": 4888,
+      "accuracy_pct": 61.1,
+      "nll": 0.6148281585318364,
+      "gate": 0.39448232886195184,
+      "gate_std": 0.2272395818643272,
+      "rms_correction": 0.03288878901582211,
+      "cap_hits": 0
+    }
+  },
+  "comparisons": {
+    "loop_minus_base": {
+      "accuracy_pp": {
+        "estimate": 0.1125,
+        "ci95": [
+          -0.20418133776045722,
+          0.43787388407601235
+        ],
+        "ci97_5": [
+          -0.25481848270731233,
+          0.4844967524567827
+        ]
+      },
+      "gains": 83,
+      "losses": 74,
+      "changed_strings": 275,
+      "nll": {
+        "estimate": -0.0007237414500816613,
+        "ci95": [
+          -0.0023451548885685394,
+          0.0009349292456460634
+        ],
+        "ci97_5": [
+          -0.0025829563096640886,
+          0.0011383959303972867
+        ]
+      }
+    },
+    "loop_minus_direct": {
+      "accuracy_pp": {
+        "estimate": -0.05,
+        "ci95": [
+          -0.37518208689764576,
+          0.289406334875648
+        ],
+        "ci97_5": [
+          -0.4269640379021085,
+          0.3418332197476036
+        ]
+      },
+      "gains": 86,
+      "losses": 90,
+      "changed_strings": 318,
+      "nll": {
+        "estimate": 0.004113878203047307,
+        "ci95": [
+          0.0020875389556093073,
+          0.006114290954617975
+        ],
+        "ci97_5": [
+          0.0018170173815834135,
+          0.006406523695634677
+        ]
+      }
+    },
+    "direct_minus_base": {
+      "accuracy_pp": {
+        "estimate": 0.1625,
+        "ci95": [
+          -0.14707774919052063,
+          0.4818667422491602
+        ],
+        "ci97_5": [
+          -0.1871653136527229,
+          0.5261218339471236
+        ]
+      },
+      "gains": 84,
+      "losses": 71,
+      "changed_strings": 284,
+      "nll": {
+        "estimate": -0.004837619653128968,
+        "ci95": [
+          -0.006457887201458435,
+          -0.0032177795576781784
+        ],
+        "ci97_5": [
+          -0.006707755107996875,
+          -0.003001240414647847
+        ]
+      }
+    }
+  },
+  "audit": {
+    "base_adapter_sha256": "935cfa8838343474fcfad7bf54b8c3255792b4ec06996afa64c9633413a45067",
+    "base_sha256": "8d6831c1a342a2c3441cdf3dc5aba2855aad136190868f666d47450b74160250",
+    "precision": {
+      "decoder_storage": "NF4",
+      "decoder_compute": "BF16",
+      "vision": "FP32",
+      "tf32": false
+    },
+    "versions": {
+      "torch": "2.6.0+cu124",
+      "transformers": "5.22.1",
+      "peft": "0.21.0",
+      "bitsandbytes": "0.50.2"
+    },
+    "model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+    "vision_grid_checks": 17,
+    "vision_seconds": 478.0517187975347,
+    "loss_shapes": 59,
+    "loss_checks": 178,
+    "loss_seconds": 675.592826353386,
+    "greedy_seconds": 1681.4666398465633,
+    "greedy_checks": 296,
+    "prefix_fallbacks": 38,
+    "prompt_lengths": 58,
+    "archived_base_matches": 0,
+    "memory": {
+      "peak_allocated_gib": 3.0268683433532715,
+      "peak_reserved_gib": 3.154296875,
+      "current_free_gib": 14.62335205078125,
+      "cuda_visible_total_gib": 19.9959716796875
+    },
+    "unchanged": true
+  }
+}

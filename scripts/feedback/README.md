@@ -1,6 +1,6 @@
 # Rebuild the feedback figures and report
 
-The lightweight numerical audit is independent of the graphics packages. Run `python -m experiments.feedback.verify` from the project root.
+The lightweight numerical audit is independent of the graphics packages. Run `python -m experiments.feedback.verify --primary-only` from the project root for the two head initializations and the linear probe. The full command omits that flag and also checks the input control and attention intervention when available.
 
 To redraw the figures, use Python with NumPy, ReportLab and FontTools. Install Poppler's `pdftoppm` and DejaVu Sans regular and bold TTFs in the standard Debian location. Supply Nanum Gothic regular and bold files named `NanumGothic-Regular.ttf` and `NanumGothic-Bold.ttf` under `FONT_DIR` for the Korean PDF. Use the released data and the original run assumptions for the narrative.
 

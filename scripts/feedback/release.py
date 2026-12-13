@@ -1,5 +1,6 @@
 """Collect only numerical answers, diagnostics and public training metadata for release."""
 
+import argparse
 import csv
 import hashlib
 import json
@@ -27,6 +28,7 @@ def write(rel, raw, *, destination=None):
     )
     path = (TARGET if destination is None else destination) / rel
     if path.suffix == ".csv":
+        raw = raw.replace(b"\r\n", b"\n")
         fields = set(raw.splitlines()[0].decode().strip().split(","))
         assert not fields.intersection(
             {"question", "image", "image_path", "prediction", "raw_prediction", "answer", "target", "pixels"}
@@ -47,7 +49,7 @@ def save(rel, data):
     write(rel, (json.dumps(data, indent=2, allow_nan=False) + "\n").encode())
 
 
-def release():
+def release(*, primary_only=False):
     checks = {}
     for name, snapshot in [
         ("protocol", "protocol_before_training"),
@@ -81,12 +83,15 @@ def release():
         "independent_inputs",
         "inference_inputs",
         "portable_checks",
-        "suite_checks",
     ]:
         copy(k + ".json", "checks/" + k + ".json")
     copy("replay_pilot/benchmark.json", "checks/pilot_benchmark.json")
-    copy("suite/controls.json", "checks/control_adapter.json")
-    for run in ("run", "seed43/run", "entry/run"):
+    runs = ["run", "seed43/run"]
+    if not primary_only:
+        copy("suite_checks.json", "checks/suite_checks.json")
+        copy("suite/controls.json", "checks/control_adapter.json")
+        runs.append("entry/run")
+    for run in runs:
         copy(run + "/identity.json")
         copy(run + "/updates.jsonl")
         for path in (SRC / run).glob("session_*.json"):
@@ -138,14 +143,15 @@ def release():
         copy("diagnostics/" + f)
     for f in ["summary.json", "ranking.csv", "fit.csv"]:
         copy("readout/" + f)
-    for f in ("summary.json", "spatial.csv", "answers.csv"):
-        copy("transport/" + f)
-    copy("entry/evaluation.json")
     copy("seed43/run/interruption.json")
     copy("seed43/run/overlap_original.jsonl")
-    for sub in ("dev", "heldout", "independent"):
-        for f in ("summary.json", "answers.csv"):
-            copy("entry/" + sub + "/" + f)
+    if not primary_only:
+        for f in ("summary.json", "spatial.csv", "answers.csv"):
+            copy("transport/" + f)
+        copy("entry/evaluation.json")
+        for sub in ("dev", "heldout", "independent"):
+            for f in ("summary.json", "answers.csv"):
+                copy("entry/" + sub + "/" + f)
     for f in ["summary.json", "answers.csv", "spatial.csv"]:
         copy("exit_dev/" + f)
     if json.loads((SRC / "exit_dev/summary.json").read_text())["qualifies"]:
@@ -155,4 +161,8 @@ def release():
 
 
 if __name__ == "__main__":
-    release()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--primary-only", action="store_true", help="Exclude Entry and the held-sublayer follow-up"
+    )
+    release(primary_only=parser.parse_args().primary_only)

@@ -3,6 +3,7 @@
 import argparse
 import csv
 import hashlib
+import io
 import json
 from pathlib import Path
 
@@ -19,10 +20,17 @@ def read_csv(path):
 
 
 def write_csv(path, rows):
-    with path.open("x", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=rows[0], lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
+    stream = io.StringIO(newline="")
+    writer = csv.DictWriter(stream, fieldnames=rows[0], lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    raw = stream.getvalue().encode()
+    if path.exists():
+        if path.read_bytes() != raw:
+            raise ValueError("Refusing to replace a different summary")
+        return
+    with path.open("xb") as out:
+        out.write(raw)
 
 
 def topics(sources):

@@ -1,0 +1,55 @@
+{
+  "base_adapter_sha256": "935cfa8838343474fcfad7bf54b8c3255792b4ec06996afa64c9633413a45067",
+  "base_sha256": "8d6831c1a342a2c3441cdf3dc5aba2855aad136190868f666d47450b74160250",
+  "precision": {
+    "decoder_storage": "NF4",
+    "decoder_compute": "BF16",
+    "vision": "FP32",
+    "tf32": false
+  },
+  "versions": {
+    "torch": "2.6.0+cu124",
+    "transformers": "5.22.1",
+    "peft": "0.21.0",
+    "bitsandbytes": "0.50.2"
+  },
+  "model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+  "start": 0,
+  "seen": 400,
+  "memory": {
+    "peak_allocated_gib": 8.40858507156372,
+    "peak_reserved_gib": 10.783203125,
+    "current_free_gib": 3.29925537109375,
+    "cuda_visible_total_gib": 19.9959716796875
+  },
+  "replay": {
+    "hits": 723,
+    "misses": 77,
+    "checks": 42,
+    "lengths": [
+      160,
+      161,
+      162,
+      163,
+      164,
+      165,
+      166,
+      167,
+      168,
+      169,
+      170,
+      171,
+      172,
+      173,
+      174,
+      175,
+      176,
+      177,
+      179,
+      180,
+      181
+    ],
+    "rematerialize": true
+  },
+  "unchanged": true
+}

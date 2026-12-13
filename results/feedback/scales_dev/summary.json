@@ -1,0 +1,191 @@
+{
+  "selected": 24000,
+  "plan_sha256": "f6ad7b151fa87e06b091948d8ff30d44658376ed73e1cabefb42e81ccea46db0",
+  "main_dev_sha256": "a0e7c0f3f59c5e53ef329181180102e9ff59ba33b4b802f29f257f209d65e41e",
+  "config_sha256": "00d60d73739607ae1871be9e0e69577f593515abd3f32254aff1ca76a4fbdf18",
+  "head_sha256": "1d12dc8904a396730182e9d408ab034c0b132a80635ea1de1ca49b137de4eb54",
+  "role": "dev",
+  "screen": {
+    "fixed_half": 0.465459913528226,
+    "guided_half": 0.4684646236982589,
+    "fixed_full": 0.4694106813734834,
+    "guided_full": 0.4713148341545675
+  },
+  "screen_audit": {
+    "vision_grid_checks": 27,
+    "vision_seconds": 295.99368358775973,
+    "loss_shapes": 48,
+    "loss_checks": 67,
+    "loss_seconds": 139.70729776658118
+  },
+  "questions": 1000,
+  "images": 930,
+  "by_model": {
+    "direct": {
+      "correct": 703,
+      "accuracy_pct": 70.3,
+      "nll": 0.4667748901304294
+    },
+    "fixed": {
+      "correct": 706,
+      "accuracy_pct": 70.6,
+      "nll": 0.465459913528226
+    },
+    "guided": {
+      "correct": 705,
+      "accuracy_pct": 70.5,
+      "nll": 0.4684646236982589
+    },
+    "mean": {
+      "correct": 707,
+      "accuracy_pct": 70.7,
+      "nll": 0.4657840419432541
+    },
+    "rotated": {
+      "correct": 703,
+      "accuracy_pct": 70.3,
+      "nll": 0.4623563823352888
+    }
+  },
+  "guided_minus": {
+    "direct": {
+      "accuracy_pp": {
+        "estimate": 0.2,
+        "ci95": [
+          -1.0111479308834426,
+          1.4098690835850958
+        ],
+        "ci97_5": [
+          -1.1976047904191616,
+          1.5952143569292123
+        ]
+      },
+      "nll": {
+        "estimate": 0.0016897335678295348,
+        "ci95": [
+          -0.005962989228081406,
+          0.009775948348438335
+        ],
+        "ci97_5": [
+          -0.0068733039554445255,
+          0.01112283599542303
+        ]
+      },
+      "gains": 21,
+      "losses": 19
+    },
+    "fixed": {
+      "accuracy_pp": {
+        "estimate": -0.1,
+        "ci95": [
+          -1.0040160642570282,
+          0.8064516129032258
+        ],
+        "ci97_5": [
+          -1.1033387055234967,
+          0.9866922317563974
+        ]
+      },
+      "nll": {
+        "estimate": 0.003004710170032922,
+        "ci95": [
+          -0.0021837992261022517,
+          0.00829176406725588
+        ],
+        "ci97_5": [
+          -0.002886569163480409,
+          0.009296332992773952
+        ]
+      },
+      "gains": 11,
+      "losses": 12
+    },
+    "mean": {
+      "accuracy_pp": {
+        "estimate": -0.2,
+        "ci95": [
+          -0.999000999000999,
+          0.5940741249546161
+        ],
+        "ci97_5": [
+          -1.1005643143143145,
+          0.6996590909090907
+        ]
+      },
+      "nll": {
+        "estimate": 0.002680581755004823,
+        "ci95": [
+          -0.002305010300945053,
+          0.007968760950518414
+        ],
+        "ci97_5": [
+          -0.0030605499637825855,
+          0.008783429935933548
+        ]
+      },
+      "gains": 7,
+      "losses": 9
+    },
+    "rotated": {
+      "accuracy_pp": {
+        "estimate": 0.2,
+        "ci95": [
+          -0.8080808080808081,
+          1.2060301507537687
+        ],
+        "ci97_5": [
+          -0.9945426940842508,
+          1.3895957464415754
+        ]
+      },
+      "nll": {
+        "estimate": 0.006108241362970147,
+        "ci95": [
+          0.0001161331709818024,
+          0.012693064505172137
+        ],
+        "ci97_5": [
+          -0.0006330529033602518,
+          0.013897308832792384
+        ]
+      },
+      "gains": 15,
+      "losses": 13
+    }
+  },
+  "improves_both": false,
+  "chosen": "half",
+  "audit": {
+    "base_adapter_sha256": "935cfa8838343474fcfad7bf54b8c3255792b4ec06996afa64c9633413a45067",
+    "base_sha256": "8d6831c1a342a2c3441cdf3dc5aba2855aad136190868f666d47450b74160250",
+    "precision": {
+      "decoder_storage": "NF4",
+      "decoder_compute": "BF16",
+      "vision": "FP32",
+      "tf32": false
+    },
+    "versions": {
+      "torch": "2.6.0+cu124",
+      "transformers": "5.22.1",
+      "peft": "0.21.0",
+      "bitsandbytes": "0.50.2"
+    },
+    "model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+    "vision_grid_checks": 27,
+    "vision_seconds": 320.7763492334634,
+    "loss_shapes": 48,
+    "loss_checks": 72,
+    "loss_seconds": 163.96959652379155,
+    "greedy_seconds": 398.22084761224687,
+    "prompt_lengths": 49,
+    "greedy_checks": 97,
+    "prefix_fallbacks": 0,
+    "memory": {
+      "peak_allocated_gib": 3.352909564971924,
+      "peak_reserved_gib": 3.705078125,
+      "current_free_gib": 14.35772705078125,
+      "cuda_visible_total_gib": 19.9959716796875
+    },
+    "unchanged": true
+  }
+}

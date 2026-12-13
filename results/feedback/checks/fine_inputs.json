@@ -1,0 +1,5 @@
+{
+  "grids": 27,
+  "checks": "fine dimensions, patch order",
+  "factor": 2
+}

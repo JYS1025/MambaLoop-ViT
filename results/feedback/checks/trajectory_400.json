@@ -1,0 +1,19 @@
+{
+  "identical": true,
+  "questions": 400,
+  "steps": 50,
+  "fields": [
+    "identity",
+    "heads",
+    "seen",
+    "optim",
+    "rng"
+  ],
+  "reference_replay_sha256": "4469e538e291c1e6c0051bc8686cbf5d678c709a738af1ab46cb8204758df823",
+  "candidate_replay_sha256": "c9df388fe5f573d50a330b985d9b49e946c59705031654a4f23624fd2467cd47",
+  "heads_sha256": "2595d72465757954e971f993e3ff4b1eb2d71ad52dcce7e896546f3623444359",
+  "compared_logs_except": [
+    "seconds",
+    "peak_gib"
+  ]
+}
